@@ -1,0 +1,2418 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2312141a'/%3E%3Cpath d='M10 9l14 7-14 7V9z' fill='%23f59e0b'/%3E%3C/svg%3E" />
+<title>ReelCraft Studio — Free Local AI Video Editor</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #0c0e12;
+    --panel: #14171d;
+    --elev: #1b1f27;
+    --hover: #252b36;
+    --border: rgba(255,255,255,0.09);
+    --border-hi: rgba(255,255,255,0.18);
+    --ink: #f5f5f4;
+    --muted: #a4a7b2;
+    --dim: #747886;
+    --accent: #f59e0b;
+    --accent-hi: #fbbf24;
+    --accent-ink: #111318;
+    --accent-soft: rgba(245,158,11,0.15);
+    --ok: #10b981;
+    --ok-soft: rgba(16,185,129,0.15);
+    --danger: #ef4444;
+    --danger-soft: rgba(239,68,68,0.15);
+    --info: #38bdf8;
+    --paper: #faf9f6;
+    --paper-sub: #f1efe9;
+    --paper-bdr: #e3dfd4;
+    --paper-ink: #18181b;
+    --paper-muted: #64615b;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    scrollbar-color: #3b4150 #14171d;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+    font-size: 14px; line-height: 1.45; -webkit-font-smoothing: antialiased;
+  }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  textarea { resize: vertical; }
+  button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+    outline: 2px solid var(--accent); outline-offset: 2px;
+  }
+  input[type="range"] { width: 100%; accent-color: var(--accent); height: 24px; cursor: pointer; }
+
+  dialog.rc-dialog {
+    padding: 0; border: 1px solid var(--border-hi); border-radius: 16px;
+    background: var(--panel); color: var(--ink);
+    max-width: min(490px, calc(100vw - 24px)); width: 100%;
+    box-shadow: 0 24px 64px rgba(0,0,0,0.72);
+  }
+  dialog.rc-dialog:modal { overscroll-behavior: contain; }
+  dialog.rc-dialog::backdrop {
+    background: rgba(5,7,10,0.78); backdrop-filter: blur(4px);
+    overflow: hidden; overscroll-behavior: contain;
+  }
+
+  .topbar {
+    position: sticky; top: 0; z-index: 30;
+    background: rgba(15,18,24,0.95); backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border);
+    padding: 9px 12px; display: flex; flex-direction: column; gap: 8px;
+  }
+  .topbar-row1 { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+  .brand { display: flex; align-items: center; gap: 9px; min-width: 0; }
+  .logo-box {
+    width: 30px; height: 30px; border-radius: 8px; flex-shrink: 0;
+    background: #1c2029; border: 1px solid var(--border-hi);
+    display: grid; place-items: center; color: var(--accent); font-weight: 800; font-size: 14px;
+  }
+  .brand-title { font-size: 14px; font-weight: 700; letter-spacing: -0.015em; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .shield-btn {
+    border: 1px solid rgba(16,185,129,0.38); background: var(--ok-soft); color: #6ee7b7;
+    border-radius: 999px; padding: 2px 8px; font-size: 11px; font-weight: 600;
+  }
+  .actions { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+    padding: 6px 10px; border-radius: 8px; border: 1px solid var(--border-hi);
+    background: var(--elev); color: var(--ink); font-size: 12px; font-weight: 600; white-space: nowrap;
+  }
+  .btn:hover:not(:disabled) { background: var(--hover); }
+  .btn:disabled { opacity: 0.42; cursor: not-allowed; }
+  .btn-primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  .btn-primary:hover:not(:disabled) { background: var(--accent-hi); }
+  .btn-sm { padding: 5px 8px; font-size: 11.5px; }
+  .btn-danger { background: var(--danger-soft); border-color: rgba(239,68,68,0.38); color: #fca5a5; }
+  .btn-ok { background: var(--ok-soft); border-color: rgba(16,185,129,0.42); color: #6ee7b7; }
+
+  .ratio-group { display: inline-flex; background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 2px; }
+  .ratio-btn { border: 0; background: transparent; color: var(--dim); padding: 4px 7px; border-radius: 6px; font-size: 11px; font-weight: 700; }
+  .ratio-btn.active { background: var(--elev); color: var(--ink); }
+
+  /* Single-row scrollable accessible tablist */
+  .tablist {
+    display: flex; gap: 3px; overflow-x: auto; padding: 3px;
+    background: var(--bg); border: 1px solid var(--border); border-radius: 10px;
+    scroll-snap-type: inline proximity;
+  }
+  .tab {
+    position: relative; flex: none; display: inline-flex; align-items: center; gap: 6px;
+    padding: 7px 11px; border: 0; border-radius: 7px; background: transparent;
+    color: var(--muted); font-size: 12.5px; font-weight: 600; white-space: nowrap; scroll-snap-align: start;
+  }
+  .tab[aria-selected="true"] { background: var(--elev); color: var(--ink); }
+  .tab[aria-selected="true"]::after { content: ""; position: absolute; inset: auto 10px 0; border-block-end: 2.5px solid var(--accent); }
+  .step-dot {
+    width: 17px; height: 17px; border-radius: 5px; display: inline-grid; place-items: center;
+    background: rgba(255,255,255,0.07); font-size: 10.5px; font-weight: 700; color: var(--dim);
+  }
+  .tab[aria-selected="true"] .step-dot { background: var(--accent); color: var(--accent-ink); }
+
+  .workspace {
+    display: grid; grid-template-columns: minmax(0, 1fr) 355px;
+    gap: 14px; padding: 14px; max-width: 1560px; margin: 0 auto; align-items: start;
+  }
+  @media (max-width: 960px) {
+    .workspace { grid-template-columns: 1fr; padding: 10px; }
+    .stage-dock { order: -1; position: static !important; }
+  }
+  .main-col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+  .stage-dock { position: sticky; top: 106px; min-width: 0; }
+
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 14px; }
+  .card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 11px; }
+  .card-title { margin: 0; font-size: 15px; font-weight: 700; }
+  .sub { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
+  .pill { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; }
+  .pill-ok { background: var(--ok-soft); color: #6ee7b7; }
+  .pill-warn { background: var(--accent-soft); color: #fde68a; }
+
+  /* Preview Stage */
+  .canvas-box {
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+    background: #07080b; border: 1px solid var(--border); border-radius: 11px; padding: 8px; min-height: 230px;
+  }
+  #stage-canvas {
+    display: block; max-width: 100%; max-height: 410px; width: auto; height: auto;
+    border-radius: 9px; background: #111318; box-shadow: 0 12px 28px rgba(0,0,0,0.55);
+  }
+  #stage-canvas.split { max-width: 49%; max-height: 300px; }
+  .compare-box { width: 49%; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  .compare-box img { max-width: 100%; max-height: 270px; border-radius: 9px; border: 1px solid var(--border-hi); object-fit: cover; }
+  .transport { display: flex; align-items: center; gap: 7px; margin-top: 9px; }
+  .tc { font-family: var(--mono); font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+  .stage-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
+  .chip {
+    border: 1px solid var(--border); background: var(--elev); color: var(--muted);
+    border-radius: 7px; padding: 4px 8px; font-size: 11.5px; font-weight: 600;
+  }
+  .chip.active { background: var(--accent-soft); border-color: rgba(245,158,11,0.45); color: #fde68a; }
+
+  /* Forms & Grids */
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(158px, 1fr)); gap: 10px; }
+  .field { display: flex; flex-direction: column; gap: 4px; }
+  .lbl { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--dim); }
+  .input, .select, .textarea {
+    width: 100%; padding: 7px 9px; border-radius: 8px;
+    border: 1px solid var(--border-hi); background: var(--bg); color: var(--ink); font-size: 12.5px;
+  }
+
+  /* Vibe Presets & FX Tiles */
+  .preset-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+  .preset-tile {
+    text-align: left; padding: 11px; border-radius: 11px;
+    border: 1px solid var(--border-hi); background: var(--elev); color: var(--ink);
+    display: flex; flex-direction: column; gap: 4px;
+  }
+  .preset-tile:hover { background: var(--hover); }
+  .preset-tile.active { background: var(--accent-soft); border-color: var(--accent); }
+  .fx-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 8px; }
+  .fx-tile {
+    padding: 9px 10px; border-radius: 10px; border: 1px solid var(--border);
+    background: var(--bg); display: flex; flex-direction: column; gap: 6px;
+  }
+  .fx-tile.on { border-color: rgba(245,158,11,0.5); background: rgba(245,158,11,0.08); }
+  .sfx-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(105px, 1fr)); gap: 7px; }
+  .sfx-pad {
+    padding: 9px 7px; border-radius: 10px; border: 1px solid var(--border-hi);
+    background: var(--elev); color: var(--ink); font-size: 12px; font-weight: 600;
+    display: flex; flex-direction: column; align-items: center; gap: 3px; text-align: center;
+  }
+  .sfx-pad:active { transform: scale(0.96); background: var(--accent); color: var(--accent-ink); }
+
+  /* Reference & Folders */
+  .ref-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; }
+  .ref-card { background: var(--bg); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; display: flex; flex-direction: column; }
+  .ref-card img { width: 100%; aspect-ratio: 9/13; object-fit: cover; display: block; }
+  .ref-meta { padding: 7px; display: flex; flex-direction: column; gap: 5px; }
+  .swatches { display: flex; gap: 4px; }
+  .dot { width: 12px; height: 12px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.22); }
+  .folder-bar { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+  .fpill { border: 1px solid var(--border); background: var(--elev); color: var(--muted); border-radius: 9px; padding: 7px 11px; font-size: 12px; font-weight: 600; }
+  .fpill.active { background: var(--ink); color: #111318; border-color: var(--ink); }
+  .dropzone { border: 1.5px dashed var(--border-hi); border-radius: 11px; padding: 16px; text-align: center; background: rgba(255,255,255,0.015); margin-bottom: 12px; }
+  .media-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
+  .mcard { background: var(--elev); border: 1px solid var(--border); border-radius: 11px; overflow: hidden; }
+  .mthumb { height: 118px; background: #080a0d; position: relative; display: grid; place-items: center; overflow: hidden; }
+  .mthumb img, .mthumb video { width: 100%; height: 100%; object-fit: cover; }
+  .mbadge { position: absolute; bottom: 6px; right: 6px; padding: 2px 6px; border-radius: 5px; background: rgba(0,0,0,0.8); font-family: var(--mono); font-size: 10.5px; }
+
+  /* Crisp Warm-Ivory Storyboard Cards */
+  .draft-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); }
+  .dpill { border: 1px solid var(--border-hi); background: var(--elev); color: var(--muted); border-radius: 999px; padding: 4px 10px; font-size: 12px; font-weight: 600; }
+  .dpill.active { background: var(--paper); color: var(--paper-ink); border-color: var(--paper); }
+  .toast {
+    display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 999px;
+    background: #18181b; color: #faf8f5; border: 1px solid rgba(245,158,11,0.45);
+    font-size: 11.5px; font-weight: 600; margin-left: auto;
+  }
+  .beat-list { display: flex; flex-direction: column; gap: 12px; }
+  .beat-card {
+    background: var(--paper); color: var(--paper-ink); border: 1px solid var(--paper-bdr);
+    border-radius: 14px; padding: 14px; display: grid; grid-template-columns: 94px minmax(0, 1fr);
+    gap: 12px; box-shadow: 0 8px 24px rgba(0,0,0,0.28);
+  }
+  .beat-card.at-head { box-shadow: 0 0 0 2.5px var(--accent), 0 10px 26px rgba(0,0,0,0.34); }
+  @media (max-width: 520px) { .beat-card { grid-template-columns: 1fr; } }
+  .beat-thumb { position: relative; border: 0; padding: 0; border-radius: 9px; overflow: hidden; background: #18181b; aspect-ratio: 9/14; width: 100%; max-height: 175px; }
+  .beat-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .beat-tc { position: absolute; bottom: 5px; left: 5px; right: 5px; padding: 2px 4px; border-radius: 5px; background: rgba(15,17,22,0.84); color: #fff; font-family: var(--mono); font-size: 10px; text-align: center; }
+  .spec-row { display: grid; grid-template-columns: 82px minmax(0, 1fr); gap: 6px; font-size: 12.5px; margin-bottom: 4px; }
+  .spec-k { font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; color: var(--paper-muted); padding-top: 2px; }
+  .p-input, .p-select, .p-ta { width: 100%; padding: 7px 9px; border-radius: 8px; border: 1px solid #d4d0c7; background: #fff; color: var(--paper-ink); font-size: 12.5px; }
+  .p-btn-dk { border: 1px solid #18181b; background: #18181b; color: #fff; border-radius: 8px; padding: 6px 11px; font-size: 12px; font-weight: 600; }
+  .p-btn-dk.ok { background: #065f46; border-color: #065f46; }
+  .p-btn-lt { border: 1px solid #d4d0c7; background: #fff; color: var(--paper-ink); border-radius: 8px; padding: 6px 10px; font-size: 12px; font-weight: 600; }
+
+  /* Timeline & Copilot */
+  .tracks { background: var(--bg); border: 1px solid var(--border); border-radius: 11px; padding: 10px; display: flex; flex-direction: column; gap: 7px; overflow-x: auto; }
+  .trow { display: grid; grid-template-columns: 84px minmax(360px, 1fr); gap: 8px; align-items: center; }
+  .tlbl { font-size: 11px; font-weight: 600; color: var(--muted); }
+  .tlane { position: relative; height: 35px; border-radius: 7px; background: var(--panel); border: 1px solid var(--border); overflow: hidden; cursor: pointer; }
+  .tblock { position: absolute; top: 3px; bottom: 3px; border-radius: 5px; padding: 0 7px; display: flex; align-items: center; font-size: 11px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tblock.vid { background: #273244; color: #e2e8f0; border: 1px solid rgba(255,255,255,0.12); }
+  .tblock.ov { background: rgba(245,158,11,0.24); border: 1px solid rgba(245,158,11,0.55); color: #fef3c7; }
+  .tblock.zm { background: rgba(56,189,248,0.22); border: 1px solid rgba(56,189,248,0.5); color: #e0f2fe; }
+  .tblock.cp { background: rgba(16,185,129,0.22); border: 1px solid rgba(16,185,129,0.5); color: #d1fae5; }
+  .tblock.sx { background: rgba(244,114,182,0.2); border: 1px solid rgba(244,114,182,0.5); color: #fce7f3; }
+  .playhead { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--accent); pointer-events: none; z-index: 4; }
+  .wf { position: absolute; inset: 0; display: flex; align-items: flex-end; gap: 1px; padding: 3px; opacity: 0.4; pointer-events: none; }
+  .wf span { flex: 1; background: #94a3b8; border-radius: 1px; }
+
+  .chat-log { display: flex; flex-direction: column; gap: 8px; max-height: 250px; overflow-y: auto; margin: 10px 0; }
+  .msg { padding: 9px 11px; border-radius: 10px; font-size: 12.5px; }
+  .msg.user { background: var(--elev); border: 1px solid var(--border-hi); align-self: flex-end; max-width: 88%; }
+  .msg.ai { background: var(--bg); border: 1px solid var(--border); align-self: flex-start; max-width: 96%; }
+  .qchips { display: flex; flex-wrap: wrap; gap: 5px; }
+  .qchip { border: 1px solid var(--border); background: var(--elev); color: var(--muted); border-radius: 999px; padding: 4px 9px; font-size: 11.5px; }
+  .qchip:hover { border-color: var(--accent); color: var(--ink); }
+  .prog-track { height: 8px; border-radius: 999px; background: var(--bg); overflow: hidden; border: 1px solid var(--border); }
+  .prog-fill { height: 100%; background: var(--accent); transition: width 0.1s linear; }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-row1">
+    <div class="brand">
+      <div class="logo-box" aria-hidden="true">▶</div>
+      <div>
+        <div class="brand-title">
+          <span>ReelCraft Studio</span>
+          <button type="button" class="shield-btn" id="btn-privacy">✓ $0 Local · Zero Account</button>
+        </div>
+        <div id="project-subtitle" style="font-size:11.5px;color:var(--muted)">Creator Reel · All-in-One Pack</div>
+      </div>
+    </div>
+    <div class="actions">
+      <div class="ratio-group" role="group" aria-label="Aspect ratio">
+        <button type="button" class="ratio-btn active" data-ratio="9:16">9:16</button>
+        <button type="button" class="ratio-btn" data-ratio="16:9">16:9</button>
+        <button type="button" class="ratio-btn" data-ratio="1:1">1:1</button>
+      </div>
+      <button type="button" class="btn btn-sm" id="btn-undo" disabled>↶ Undo</button>
+      <button type="button" class="btn btn-primary btn-sm" id="btn-sample">✦ Sample Reel</button>
+      <button type="button" class="btn btn-sm" id="btn-new">New</button>
+    </div>
+  </div>
+  <nav class="tablist" role="tablist" aria-label="Studio workflow">
+    <button type="button" role="tab" class="tab" data-tab="brand" aria-selected="false"><span class="step-dot">1</span>Brand Sheet</button>
+    <button type="button" role="tab" class="tab" data-tab="folders" aria-selected="false"><span class="step-dot">2</span>Folders</button>
+    <button type="button" role="tab" class="tab" data-tab="storyboard" aria-selected="false"><span class="step-dot">3</span>Storyboard</button>
+    <button type="button" role="tab" class="tab" data-tab="fx" aria-selected="true"><span class="step-dot">4</span>FX &amp; Audio</button>
+    <button type="button" role="tab" class="tab" data-tab="timeline" aria-selected="false"><span class="step-dot">5</span>Timeline &amp; Copilot</button>
+    <button type="button" role="tab" class="tab" data-tab="export" aria-selected="false"><span class="step-dot">6</span>Export</button>
+  </nav>
+</header>
+
+<main class="workspace">
+  <div class="main-col" id="main-view"></div>
+
+  <aside class="stage-dock">
+    <div class="card">
+      <div class="card-head" style="margin-bottom:8px">
+        <div style="display:flex;align-items:center;gap:6px">
+          <strong style="font-size:13px">Live Stage</strong>
+          <span class="pill pill-warn" id="stage-ratio-pill">9:16</span>
+          <span class="pill pill-ok" id="stage-bpm-pill" style="display:none">BPM Sync</span>
+        </div>
+        <button type="button" class="chip" id="btn-compare">Compare Ref</button>
+      </div>
+      <div class="canvas-box">
+        <canvas id="stage-canvas" width="450" height="800"></canvas>
+        <div id="compare-pane" class="compare-box" style="display:none">
+          <img id="compare-img" alt="Reference reel comparison" />
+          <select id="compare-select" class="select" style="padding:4px 6px;font-size:11px"></select>
+        </div>
+        <video id="source-video" playsinline preload="auto" style="display:none"></video>
+        <audio id="custom-music-el" preload="auto" loop style="display:none"></audio>
+        <audio id="voiceover-el" preload="auto" style="display:none"></audio>
+      </div>
+      <div class="transport">
+        <button type="button" class="btn btn-primary btn-sm" id="btn-play" aria-label="Play or pause">▶</button>
+        <button type="button" class="btn btn-sm" id="btn-rewind" aria-label="Rewind to start">⏮</button>
+        <input type="range" id="scrubber" min="0" max="14.5" step="0.05" value="0" aria-label="Timeline playhead" />
+        <span class="tc" id="stage-tc">0:00.0 / 0:14.5</span>
+      </div>
+      <div class="stage-bar">
+        <button type="button" class="chip active" id="btn-cutout">✂ Cutout: ON</button>
+        <button type="button" class="chip" id="btn-mute">🔊 Sound: ON</button>
+      </div>
+    </div>
+  </aside>
+</main>
+
+<dialog id="confirm-dialog" class="rc-dialog" aria-labelledby="dlg-title">
+  <div style="padding:18px 20px">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:10px">
+      <div>
+        <span class="pill pill-ok" id="dlg-badge" style="margin-bottom:6px">Verified $0.00</span>
+        <h1 id="dlg-title" style="margin:0;font-size:17px;font-weight:700">Confirm</h1>
+      </div>
+      <button type="button" class="btn btn-sm" id="dlg-x" aria-label="Close">✕</button>
+    </div>
+    <p id="dlg-desc" class="sub" style="margin-bottom:12px;line-height:1.5"></p>
+    <div id="dlg-specs" style="background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:10px 12px;display:grid;gap:7px;margin-bottom:16px"></div>
+    <form method="dialog" style="display:flex;justify-content:flex-end;gap:8px">
+      <button type="submit" value="cancel" class="btn" autofocus>Cancel</button>
+      <button type="submit" value="confirm" class="btn btn-primary" id="dlg-confirm-btn">Confirm</button>
+    </form>
+  </div>
+</dialog>
+
+<script>
+(() => {
+  /* =========================================================================
+   * 1. STATE & CREATOR PRESET CATALOG (100% LOCAL · $0 · ZERO ACCOUNTS)
+   * ========================================================================= */
+  const SFX_CATALOG = [
+    { id: 'whoosh', label: 'Whoosh', icon: '💨' },
+    { id: 'pop', label: 'Bubble Pop', icon: '🫧' },
+    { id: 'imessage', label: 'iMessage', icon: '💬' },
+    { id: 'chaching', label: 'Cha-Ching', icon: '💰' },
+    { id: 'shutter', label: 'Shutter', icon: '📸' },
+    { id: 'boom', label: 'Bass Boom', icon: '💥' },
+    { id: 'rewind', label: 'Tape Rewind', icon: '⏪' },
+    { id: 'glitch', label: 'Glitch Zap', icon: '⚡' },
+    { id: 'typing', label: 'Key Clicks', icon: '⌨️' },
+    { id: 'ding', label: 'Sparkle Ding', icon: '✨' },
+    { id: 'pageflip', label: 'Page Flip', icon: '📄' },
+    { id: 'riser', label: 'Tension Riser', icon: '📈' },
+  ];
+
+  const MUSIC_GENRES = [
+    { id: 'none', name: 'None (Voice Only)', bpm: 92 },
+    { id: 'lofi-hiphop', name: 'Lo-Fi Hip-Hop Beat (Drums + Rhodes + Vinyl)', bpm: 84 },
+    { id: 'rnb-chill', name: 'Aesthetic R&B Chill (808 + Warm Pads)', bpm: 92 },
+    { id: 'editorial-piano', name: 'Luxury Editorial Piano (Keys + Brush)', bpm: 96 },
+    { id: 'upbeat-house', name: 'Upbeat Pop / House Reel (4-on-the-Floor)', bpm: 122 },
+    { id: 'phonk-hype', name: 'Phonk / Hype Motivation (Punchy Sub + Cowbell)', bpm: 128 },
+    { id: 'doc-tension', name: 'Documentary Tension (Pulse Bass + Pluck)', bpm: 108 },
+    { id: 'indie-acoustic', name: 'Indie Acoustic Pluck (Warm Guitar Arp)', bpm: 104 },
+    { id: 'ambient-focus', name: 'Ambient Studio Focus (Lush Swells)', bpm: 76 },
+  ];
+
+  const TRANSITIONS = [
+    { id: 'none', name: 'Cut (Hard Cut)' },
+    { id: 'whip-pan', name: 'Whip-Pan Blur' },
+    { id: 'light-leak', name: 'Light-Leak Flash' },
+    { id: 'zoom-through', name: 'Zoom-Through' },
+    { id: 'glitch-cut', name: 'RGB Glitch Cut' },
+    { id: 'dissolve', name: 'Film Dissolve' },
+    { id: 'slide-push', name: 'Slide Push' },
+  ];
+
+  const OVERLAY_TYPES = [
+    { id: 'none', name: 'None (Raw Frame)' },
+    { id: 'hook-stat', name: 'Hook Stat Title ($150k)' },
+    { id: 'rolling-counter', name: 'Rolling Counter ($0 → $150k)' },
+    { id: 'imessage', name: 'iMessage Chat Bubble' },
+    { id: 'stripe-dm', name: 'Stripe / DM Notification' },
+    { id: 'notes-checklist', name: 'Apple Notes Checklist' },
+    { id: 'highlighter-note', name: 'Yellow Highlighter + Arrow' },
+    { id: 'callout-card', name: 'Editorial Callout Card' },
+    { id: 'text-behind', name: 'Text Behind Speaker' },
+    { id: 'lower-third', name: 'Lower Third Bar' },
+    { id: 'sticker-badge', name: 'Sticker Badge Pill' },
+    { id: 'step-counter', name: 'Step Progress Pill (1/5)' },
+  ];
+
+  const VIBE_PRESETS = [
+    {
+      id: 'editorial', name: 'Editorial Creator', desc: 'Warm grain, macOS/iOS cards, whip-pans, Lo-Fi Hip-Hop',
+      apply: () => {
+        state.brand.colorGrade = 'warm-editorial'; state.brand.captionStyle = 'editorial-serif';
+        state.brand.titleFont = 'Georgia, "Times New Roman", serif'; state.brand.accentColor = '#f59e0b';
+        state.fx = { grain: 0.28, halation: 0.22, vhs: false, glitch: 0, handheld: 0.15, vignette: 0.36, progressBar: true };
+        state.audio.musicBed = 'lofi-hiphop'; state.audio.bpm = 84; state.audio.vinylCrackle = true;
+        state.audio.voicePreset = 'podcast-warm'; state.bpmSync = false;
+        state.beats.forEach((b, i) => { b.transition = i === 0 ? 'none' : 'whip-pan'; });
+      },
+    },
+    {
+      id: 'viral', name: 'High-Energy Viral', desc: 'Zoom-throughs, Hormozi emoji captions, 122 BPM House',
+      apply: () => {
+        state.brand.colorGrade = 'crisp-contrast'; state.brand.captionStyle = 'hormozi-emoji';
+        state.brand.titleFont = 'Impact, "Arial Black", sans-serif'; state.brand.accentColor = '#22c55e';
+        state.brand.highlightColor = '#fde047';
+        state.fx = { grain: 0.08, halation: 0.1, vhs: false, glitch: 0.18, handheld: 0.32, vignette: 0.28, progressBar: true };
+        state.audio.musicBed = 'upbeat-house'; state.audio.bpm = 122; state.audio.vinylCrackle = false;
+        state.audio.voicePreset = 'studio-crisp'; state.bpmSync = true;
+        state.beats.forEach((b, i) => { b.transition = i === 0 ? 'none' : (i % 2 ? 'zoom-through' : 'glitch-cut'); });
+      },
+    },
+    {
+      id: 'film35', name: 'Aesthetic 35mm Film', desc: 'Film grain, warm halation, light leaks, VHS REC, R&B Chill',
+      apply: () => {
+        state.brand.colorGrade = 'golden-hour'; state.brand.captionStyle = 'minimal-clean';
+        state.brand.titleFont = 'Georgia, "Times New Roman", serif'; state.brand.accentColor = '#fbbf24';
+        state.fx = { grain: 0.55, halation: 0.52, vhs: true, glitch: 0, handheld: 0.25, vignette: 0.5, progressBar: false };
+        state.audio.musicBed = 'rnb-chill'; state.audio.bpm = 92; state.audio.vinylCrackle = true;
+        state.audio.voicePreset = 'lofi-radio'; state.bpmSync = false;
+        state.beats.forEach((b, i) => { b.transition = i === 0 ? 'none' : 'light-leak'; });
+      },
+    },
+    {
+      id: 'minimal', name: 'Clean Minimal', desc: 'Neutral crisp look, soft dissolves, editorial piano',
+      apply: () => {
+        state.brand.colorGrade = 'clean-neutral'; state.brand.captionStyle = 'typewriter-notes';
+        state.brand.titleFont = '-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'; state.brand.accentColor = '#38bdf8';
+        state.fx = { grain: 0, halation: 0, vhs: false, glitch: 0, handheld: 0, vignette: 0.16, progressBar: false };
+        state.audio.musicBed = 'editorial-piano'; state.audio.bpm = 96; state.audio.vinylCrackle = false;
+        state.audio.voicePreset = 'studio-crisp'; state.bpmSync = false;
+        state.beats.forEach((b, i) => { b.transition = i === 0 ? 'none' : 'dissolve'; });
+      },
+    },
+  ];
+
+  const state = {
+    tab: 'fx',
+    folder: 'raw',
+    subTool: 'copilot',
+    activePreset: 'editorial',
+    sfxDropMode: false,
+    projectName: 'Creator Reel · All-in-One Pack',
+    aspectRatio: '9:16',
+    cutoutOn: true,
+    muted: false,
+    bpmSync: true,
+    compareRefId: null,
+    playing: false,
+    timeSec: 0,
+    editingBeatId: null,
+    toast: null,
+    media: [],
+    exports: [],
+    brand: null,
+    fx: { grain: 0.28, halation: 0.22, vhs: false, glitch: 0, handheld: 0.15, vignette: 0.36, progressBar: true },
+    captionsCfg: { sizeScale: 1.0, offsetY: 0.68, uppercase: false },
+    clips: [],
+    captions: [],
+    beats: [],
+    overlays: [],
+    zooms: [],
+    sfx: [],
+    drafts: [],
+    activeDraftId: '',
+    audio: {
+      voiceVolume: 1.0,
+      voicePreset: 'podcast-warm', // off | podcast-warm | studio-crisp | lofi-radio
+      voVolume: 1.0,
+      voUrl: null,
+      voDurationSec: 0,
+      isRecordingVo: false,
+      musicBed: 'lofi-hiphop',
+      bpm: 84,
+      vinylCrackle: true,
+      customMusicUrl: null,
+      customMusicName: '',
+      musicVolume: 0.34,
+      musicFadeSec: 1.0,
+      autoDucking: 0.55,
+      sfxEnabled: true,
+    },
+    undoStack: [],
+    chat: [{
+      role: 'ai',
+      text: 'Upgraded to the All-in-One Creator Pack ($0 · 100% Local). Try commands like "add 35mm film grain + light leak", "rolling counter to $250,000", "Apple Notes checklist on beat 3", "50/50 split screen", "Hormozi emoji captions", or "play upbeat house at 124 BPM"!',
+      actions: [],
+    }],
+    exporting: false, exportPct: 0, exportStatus: '', exportAbort: null,
+  };
+
+  // Cached Image elements for fast 60fps B-Roll / Screenshot rendering
+  const imgCache = new Map();
+  function getLoadedImage(url) {
+    if (!url) return null;
+    if (imgCache.has(url)) return imgCache.get(url);
+    const im = new Image(); im.src = url;
+    im.onload = () => drawStageNow();
+    imgCache.set(url, im);
+    return im;
+  }
+
+  /* =========================================================================
+   * 2. PRO WEB AUDIO ENGINE: 8-GENRE MULTI-INSTRUMENT GROOVE + 12 SFX + 3-CH MIXER
+   * ========================================================================= */
+  const AudioEngine = (() => {
+    let ctx = null, master = null, musicG = null, sfxG = null, voiceG = null, voG = null, dest = null;
+    let voiceHP = null, voiceWarm = null, voicePres = null, voiceLP = null, voiceComp = null;
+    let seqTimer = null, step16 = 0, activeGenre = 'none';
+    const firedSfx = new Set();
+    const boundEls = new WeakSet();
+    let voRecorder = null, voChunks = [], voRecStart = 0;
+
+    function ensure() {
+      if (!ctx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return null;
+        ctx = new AC();
+        master = ctx.createGain(); master.gain.value = 0.95; master.connect(ctx.destination);
+
+        musicG = ctx.createGain(); musicG.gain.value = 0.25; musicG.connect(master);
+        sfxG = ctx.createGain(); sfxG.gain.value = 0.6; sfxG.connect(master);
+
+        // Voice DSP Bus (Original Clip + Voiceover)
+        voiceHP = ctx.createBiquadFilter(); voiceHP.type = 'highpass'; voiceHP.frequency.value = 85;
+        voiceWarm = ctx.createBiquadFilter(); voiceWarm.type = 'lowshelf'; voiceWarm.frequency.value = 240;
+        voicePres = ctx.createBiquadFilter(); voicePres.type = 'peaking'; voicePres.frequency.value = 3200; voicePres.Q.value = 1.1;
+        voiceLP = ctx.createBiquadFilter(); voiceLP.type = 'lowpass'; voiceLP.frequency.value = 18000;
+        voiceComp = ctx.createDynamicsCompressor(); voiceComp.threshold.value = -22; voiceComp.ratio.value = 4;
+
+        voiceG = ctx.createGain(); voiceG.gain.value = 1.0;
+        voG = ctx.createGain(); voG.gain.value = 1.0;
+
+        voiceG.connect(voiceHP);
+        voG.connect(voiceHP);
+        voiceHP.connect(voiceWarm); voiceWarm.connect(voicePres);
+        voicePres.connect(voiceLP); voiceLP.connect(voiceComp);
+        voiceComp.connect(master);
+      }
+      if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+      applyMixer();
+      return ctx;
+    }
+
+    function applyMixer() {
+      if (!ctx || !voiceG) return;
+      const now = ctx.currentTime;
+      const a = state.audio;
+      voiceG.gain.setTargetAtTime(state.muted ? 0 : a.voiceVolume, now, 0.03);
+      voG.gain.setTargetAtTime(state.muted ? 0 : a.voVolume, now, 0.03);
+      sfxG.gain.setTargetAtTime(state.muted || !a.sfxEnabled ? 0 : 0.62, now, 0.03);
+
+      // Voice Presets
+      if (a.voicePreset === 'podcast-warm') {
+        voiceHP.frequency.value = 85; voiceWarm.gain.value = 4.0; voicePres.gain.value = 2.8; voiceLP.frequency.value = 15000; voiceComp.ratio.value = 4.5;
+      } else if (a.voicePreset === 'studio-crisp') {
+        voiceHP.frequency.value = 100; voiceWarm.gain.value = 1.0; voicePres.gain.value = 4.5; voiceLP.frequency.value = 18000; voiceComp.ratio.value = 5.0;
+      } else if (a.voicePreset === 'lofi-radio') {
+        voiceHP.frequency.value = 340; voiceWarm.gain.value = -2.0; voicePres.gain.value = 5.0; voiceLP.frequency.value = 3400; voiceComp.ratio.value = 6.0;
+      } else {
+        voiceHP.frequency.value = 20; voiceWarm.gain.value = 0; voicePres.gain.value = 0; voiceLP.frequency.value = 20000; voiceComp.ratio.value = 1.0;
+      }
+    }
+
+    function updateAutoDuck(t, dur) {
+      if (!ctx || !musicG) return;
+      const a = state.audio;
+      if (state.muted || (!a.customMusicUrl && a.musicBed === 'none')) {
+        musicG.gain.setTargetAtTime(0, ctx.currentTime, 0.04);
+        return;
+      }
+      const speaking = state.captions.some(c => t >= c.startSec && t <= c.endSec) || Boolean(a.voUrl && t <= a.voDurationSec);
+      const duckFactor = speaking ? (1 - a.autoDucking * 0.72) : 1.0;
+      const fade = Math.max(0.05, a.musicFadeSec || 0.05);
+      const fadeEnv = Math.min(1, t / fade, Math.max(0, (dur - t) / fade));
+      const target = a.musicVolume * 0.55 * duckFactor * fadeEnv;
+      musicG.gain.setTargetAtTime(Math.max(0, target), ctx.currentTime, 0.08);
+    }
+
+    function exportStream() {
+      const c = ensure(); if (!c || !master) return null;
+      if (!dest) { dest = c.createMediaStreamDestination(); master.connect(dest); }
+      return dest.stream;
+    }
+
+    function connectElement(el, channel = 'voice') {
+      const c = ensure(); if (!c || boundEls.has(el)) return;
+      try {
+        const src = c.createMediaElementSource(el);
+        src.connect(channel === 'music' ? musicG : channel === 'vo' ? voG : voiceG);
+        boundEls.add(el);
+      } catch {}
+    }
+
+    function noiseBuffer(c, dur) {
+      const buf = c.createBuffer(1, Math.max(1, Math.floor(c.sampleRate * dur)), c.sampleRate);
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      return buf;
+    }
+
+    // 12 Layered Creator Sound Effects
+    function playSfx(kind, vol = 0.78) {
+      if (state.muted) return;
+      const c = ensure(); if (!c || !sfxG) return;
+      const now = c.currentTime;
+
+      if (kind === 'pop') {
+        const o = c.createOscillator(), g = c.createGain();
+        o.type = 'sine'; o.frequency.setValueAtTime(560, now); o.frequency.exponentialRampToValueAtTime(140, now + 0.08);
+        g.gain.setValueAtTime(0.001, now); g.gain.linearRampToValueAtTime(0.45 * vol, now + 0.01); g.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+        o.connect(g); g.connect(sfxG); o.start(now); o.stop(now + 0.1);
+      } else if (kind === 'imessage') {
+        [784, 1046.5].forEach((f, i) => {
+          const o = c.createOscillator(), g = c.createGain(), t = now + i * 0.055;
+          o.type = 'triangle'; o.frequency.setValueAtTime(f, t);
+          g.gain.setValueAtTime(0.001, t); g.gain.linearRampToValueAtTime(0.32 * vol, t + 0.012); g.gain.exponentialRampToValueAtTime(0.001, t + 0.17);
+          o.connect(g); g.connect(sfxG); o.start(t); o.stop(t + 0.19);
+        });
+      } else if (kind === 'chaching') {
+        // Cash register metallic bell + coin jingle
+        [1568, 2093, 2637, 3136].forEach((f, i) => {
+          const o = c.createOscillator(), g = c.createGain(), t = now + i * 0.045;
+          o.type = 'sine'; o.frequency.setValueAtTime(f, t);
+          g.gain.setValueAtTime(0.001, t); g.gain.linearRampToValueAtTime(0.24 * vol, t + 0.008); g.gain.exponentialRampToValueAtTime(0.0008, t + 0.36);
+          o.connect(g); g.connect(sfxG); o.start(t); o.stop(t + 0.38);
+        });
+      } else if (kind === 'shutter') {
+        // Crisp 2-click mechanical camera shutter
+        [0, 0.055].forEach(off => {
+          const n = c.createBufferSource(); n.buffer = noiseBuffer(c, 0.035);
+          const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 3200; bp.Q.value = 1.2;
+          const g = c.createGain(); g.gain.setValueAtTime(0.42 * vol, now + off); g.gain.exponentialRampToValueAtTime(0.001, now + off + 0.034);
+          n.connect(bp); bp.connect(g); g.connect(sfxG); n.start(now + off);
+        });
+      } else if (kind === 'boom') {
+        // Cinematic sub bass drop impact
+        const o = c.createOscillator(), g = c.createGain();
+        o.type = 'sine'; o.frequency.setValueAtTime(140, now); o.frequency.exponentialRampToValueAtTime(34, now + 0.45);
+        g.gain.setValueAtTime(0.68 * vol, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.55);
+        o.connect(g); g.connect(sfxG); o.start(now); o.stop(now + 0.58);
+      } else if (kind === 'rewind') {
+        // Tape rewind pitch zip
+        const o = c.createOscillator(), g = c.createGain();
+        o.type = 'sawtooth'; o.frequency.setValueAtTime(220, now); o.frequency.exponentialRampToValueAtTime(1450, now + 0.14); o.frequency.exponentialRampToValueAtTime(360, now + 0.28);
+        const fl = c.createBiquadFilter(); fl.type = 'bandpass'; fl.frequency.value = 1200;
+        g.gain.setValueAtTime(0.001, now); g.gain.linearRampToValueAtTime(0.28 * vol, now + 0.05); g.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+        o.connect(fl); fl.connect(g); g.connect(sfxG); o.start(now); o.stop(now + 0.32);
+      } else if (kind === 'glitch') {
+        // Stuttered digital zap
+        [0, 0.04, 0.085].forEach((off, i) => {
+          const o = c.createOscillator(), g = c.createGain();
+          o.type = 'square'; o.frequency.setValueAtTime([920, 310, 1480][i], now + off);
+          g.gain.setValueAtTime(0.2 * vol, now + off); g.gain.exponentialRampToValueAtTime(0.001, now + off + 0.032);
+          o.connect(g); g.connect(sfxG); o.start(now + off); o.stop(now + off + 0.035);
+        });
+      } else if (kind === 'typing') {
+        // 4 mechanical key clicks
+        [0, 0.06, 0.11, 0.18].forEach((off, i) => {
+          const n = c.createBufferSource(); n.buffer = noiseBuffer(c, 0.02);
+          const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 1800 + i * 250;
+          const g = c.createGain(); g.gain.setValueAtTime(0.32 * vol, now + off); g.gain.exponentialRampToValueAtTime(0.001, now + off + 0.018);
+          n.connect(hp); hp.connect(g); g.connect(sfxG); n.start(now + off);
+        });
+      } else if (kind === 'ding') {
+        [1174.7, 1760].forEach((f, i) => {
+          const o = c.createOscillator(), g = c.createGain(), t = now + i * 0.06;
+          o.type = 'sine'; o.frequency.setValueAtTime(f, t);
+          g.gain.setValueAtTime(0.001, t); g.gain.linearRampToValueAtTime(0.28 * vol, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0008, t + 0.42);
+          o.connect(g); g.connect(sfxG); o.start(t); o.stop(t + 0.44);
+        });
+      } else if (kind === 'pageflip') {
+        const n = c.createBufferSource(); n.buffer = noiseBuffer(c, 0.16);
+        const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.setValueAtTime(1400, now); bp.frequency.linearRampToValueAtTime(3600, now + 0.15);
+        const g = c.createGain(); g.gain.setValueAtTime(0.001, now); g.gain.linearRampToValueAtTime(0.3 * vol, now + 0.04); g.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+        n.connect(bp); bp.connect(g); g.connect(sfxG); n.start(now);
+      } else {
+        // whoosh or riser
+        const dur = kind === 'riser' ? 0.65 : 0.25;
+        const n = c.createBufferSource(); n.buffer = noiseBuffer(c, dur);
+        const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 1.6;
+        if (kind === 'whoosh') { bp.frequency.setValueAtTime(280, now); bp.frequency.exponentialRampToValueAtTime(2400, now + dur * 0.45); bp.frequency.exponentialRampToValueAtTime(420, now + dur); }
+        else { bp.frequency.setValueAtTime(200, now); bp.frequency.exponentialRampToValueAtTime(3800, now + dur); }
+        const g = c.createGain(); g.gain.setValueAtTime(0.001, now); g.gain.linearRampToValueAtTime(0.32 * vol, now + dur * 0.42); g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+        n.connect(bp); bp.connect(g); g.connect(sfxG); n.start(now);
+      }
+    }
+
+    // Multi-Instrument Step Sequencer for 8 Creator Genres
+    function playKick(c, now, punch = 1) {
+      const o = c.createOscillator(), g = c.createGain();
+      o.type = 'sine'; o.frequency.setValueAtTime(142, now); o.frequency.exponentialRampToValueAtTime(42, now + 0.11);
+      g.gain.setValueAtTime(0.42 * punch, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+      o.connect(g); g.connect(musicG); o.start(now); o.stop(now + 0.24);
+    }
+
+    function playSnare(c, now, soft = false) {
+      const n = c.createBufferSource(); n.buffer = noiseBuffer(c, soft ? 0.09 : 0.14);
+      const hp = c.createBiquadFilter(); hp.type = 'bandpass'; hp.frequency.value = soft ? 2200 : 1700;
+      const g = c.createGain(); g.gain.setValueAtTime(soft ? 0.14 : 0.24, now); g.gain.exponentialRampToValueAtTime(0.001, now + (soft ? 0.085 : 0.13));
+      n.connect(hp); hp.connect(g); g.connect(musicG); n.start(now);
+      const o = c.createOscillator(), og = c.createGain();
+      o.type = 'triangle'; o.frequency.setValueAtTime(210, now); o.frequency.exponentialRampToValueAtTime(110, now + 0.06);
+      og.gain.setValueAtTime(soft ? 0.08 : 0.16, now); og.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+      o.connect(og); og.connect(musicG); o.start(now); o.stop(now + 0.08);
+    }
+
+    function playHat(c, now, open = false) {
+      const n = c.createBufferSource(); n.buffer = noiseBuffer(c, open ? 0.12 : 0.035);
+      const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 6800;
+      const g = c.createGain(); g.gain.setValueAtTime(open ? 0.09 : 0.065, now); g.gain.exponentialRampToValueAtTime(0.001, now + (open ? 0.11 : 0.032));
+      n.connect(hp); hp.connect(g); g.connect(musicG); n.start(now);
+    }
+
+    function playBass(c, now, freq, dur, type = 'triangle', gainAmt = 0.22) {
+      const o = c.createOscillator(), fl = c.createBiquadFilter(), g = c.createGain();
+      o.type = type; o.frequency.setValueAtTime(freq, now);
+      fl.type = 'lowpass'; fl.frequency.value = 340;
+      g.gain.setValueAtTime(0.001, now); g.gain.linearRampToValueAtTime(gainAmt, now + 0.02); g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+      o.connect(fl); fl.connect(g); g.connect(musicG); o.start(now); o.stop(now + dur + 0.02);
+    }
+
+    function playChord(c, now, freqs, dur, wave = 'triangle', cutoff = 1150, vol = 0.075) {
+      freqs.forEach(f => {
+        const o = c.createOscillator(), fl = c.createBiquadFilter(), g = c.createGain();
+        o.type = wave; o.frequency.setValueAtTime(f, now);
+        fl.type = 'lowpass'; fl.frequency.value = cutoff;
+        g.gain.setValueAtTime(0.0005, now); g.gain.linearRampToValueAtTime(vol, now + 0.04); g.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+        o.connect(fl); fl.connect(g); g.connect(musicG); o.start(now); o.stop(now + dur + 0.03);
+      });
+    }
+
+    function playPluck(c, now, freq, vol = 0.08, wave = 'triangle') {
+      const o = c.createOscillator(), fl = c.createBiquadFilter(), g = c.createGain();
+      o.type = wave; o.frequency.setValueAtTime(freq, now);
+      fl.type = 'lowpass'; fl.frequency.setValueAtTime(2400, now); fl.frequency.exponentialRampToValueAtTime(520, now + 0.22);
+      g.gain.setValueAtTime(0.001, now); g.gain.linearRampToValueAtTime(vol, now + 0.008); g.gain.exponentialRampToValueAtTime(0.0008, now + 0.28);
+      o.connect(fl); fl.connect(g); g.connect(musicG); o.start(now); o.stop(now + 0.3);
+    }
+
+    function playVinylTick(c, now) {
+      if (!state.audio.vinylCrackle || Math.random() > 0.35) return;
+      const n = c.createBufferSource(); n.buffer = noiseBuffer(c, 0.006);
+      const hp = c.createBiquadFilter(); hp.type = 'bandpass'; hp.frequency.value = 3400 + Math.random() * 2500;
+      const g = c.createGain(); g.gain.value = 0.025;
+      n.connect(hp); hp.connect(g); g.connect(musicG); n.start(now);
+    }
+
+    function stopMusic() {
+      activeGenre = 'none';
+      if (seqTimer) { clearInterval(seqTimer); seqTimer = null; }
+      const cm = document.getElementById('custom-music-el');
+      if (cm) cm.pause();
+    }
+
+    function startMusic() {
+      stopMusic();
+      const c = ensure(); if (!c || !musicG || state.muted) return;
+      if (state.audio.customMusicUrl) {
+        const cm = document.getElementById('custom-music-el');
+        if (cm) {
+          if (cm.src !== state.audio.customMusicUrl) cm.src = state.audio.customMusicUrl;
+          connectElement(cm, 'music');
+          cm.currentTime = state.timeSec % Math.max(1, cm.duration || 999);
+          cm.play().catch(() => {});
+        }
+        return;
+      }
+
+      const genre = state.audio.musicBed;
+      if (genre === 'none') return;
+      activeGenre = genre; step16 = 0;
+
+      const patterns = {
+        'lofi-hiphop': {
+          kicks: [0, 6, 10], snares: [4, 12], hats: [0,2,4,6,8,10,12,14], softSnare: true,
+          chords: [[261.6,329.6,392,493.9],[220,261.6,329.6,392],[174.6,220,261.6,329.6],[196,246.9,293.7,392]],
+          bass: [65.4, 55.0, 43.65, 49.0], wave: 'triangle', cutoff: 980,
+        },
+        'rnb-chill': {
+          kicks: [0, 3, 10], snares: [4, 12], hats: [0,2,4,6,8,9,10,12,14,15], softSnare: true,
+          chords: [[233.1,293.7,349.2,440],[196,233.1,293.7,349.2],[174.6,220,261.6,329.6],[196,246.9,293.7,392]],
+          bass: [58.27, 49.0, 43.65, 49.0], wave: 'sine', cutoff: 1200,
+        },
+        'editorial-piano': {
+          kicks: [0, 8], snares: [4, 12], hats: [2,6,10,14], softSnare: true,
+          chords: [[293.7,349.2,440,523.3],[261.6,329.6,392,493.9],[220,261.6,329.6,392],[246.9,293.7,392,440]],
+          bass: [73.42, 65.41, 55.0, 61.74], wave: 'triangle', cutoff: 1500, arp: true,
+        },
+        'upbeat-house': {
+          kicks: [0, 4, 8, 12], snares: [4, 12], hats: [2,6,10,14], openHat: [2,10], softSnare: false,
+          chords: [[329.6,415.3,493.9],[293.7,370,440],[246.9,329.6,415.3],[277.2,370,493.9]],
+          bass: [82.4, 73.4, 61.7, 69.3], wave: 'sawtooth', cutoff: 1100, arp: true,
+        },
+        'phonk-hype': {
+          kicks: [0, 3, 6, 10, 14], snares: [4, 12], hats: [0,1,2,3,4,6,8,9,10,12,14], softSnare: false,
+          chords: [[146.8,174.6,220],[130.8,155.6,196],[116.5,146.8,174.6],[130.8,164.8,196]],
+          bass: [73.4, 65.4, 58.3, 65.4], wave: 'sawtooth', cutoff: 820, cowbell: [0,3,6,8,11,14],
+        },
+        'doc-tension': {
+          kicks: [0, 8], snares: [], hats: [0,4,8,12], softSnare: true,
+          chords: [[196,233.1,293.7],[174.6,207.7,261.6]],
+          bass: [49.0, 43.65], wave: 'triangle', cutoff: 760, arp: true,
+        },
+        'indie-acoustic': {
+          kicks: [0, 6, 8], snares: [4, 12], hats: [0,2,4,6,8,10,12,14], softSnare: true,
+          chords: [[261.6,329.6,392],[196,246.9,293.7],[220,261.6,329.6],[174.6,220,261.6]],
+          bass: [65.4, 49.0, 55.0, 43.65], wave: 'triangle', cutoff: 1700, arp: true,
+        },
+        'ambient-focus': {
+          kicks: [], snares: [], hats: [], softSnare: true,
+          chords: [[196,293.7,392,440],[174.6,261.6,349.2,440],[164.8,246.9,329.6,392]],
+          bass: [49.0, 43.65, 41.2], wave: 'sine', cutoff: 900,
+        },
+      };
+
+      const pat = patterns[genre] || patterns['lofi-hiphop'];
+      const stepMs = Math.round((60 / Math.max(60, state.audio.bpm) / 4) * 1000);
+
+      const tick = () => {
+        if (!ctx || !musicG || activeGenre !== genre) return;
+        const now = ctx.currentTime;
+        const pos = step16 % 16;
+        const bar = Math.floor(step16 / 16) % pat.chords.length;
+
+        if (pat.kicks.includes(pos)) playKick(ctx, now, genre === 'phonk-hype' ? 1.25 : 0.95);
+        if (pat.snares.includes(pos)) playSnare(ctx, now, pat.softSnare);
+        if (pat.hats.includes(pos)) playHat(ctx, now, pat.openHat?.includes(pos));
+        if (pos === 0 || (genre === 'upbeat-house' && pos === 8)) {
+          playChord(ctx, now, pat.chords[bar], (stepMs / 1000) * 12, pat.wave, pat.cutoff, genre === 'upbeat-house' ? 0.05 : 0.075);
+          playBass(ctx, now, pat.bass[bar], (stepMs / 1000) * 7, genre === 'phonk-hype' ? 'sawtooth' : 'triangle', 0.22);
+        }
+        if (pat.arp && pos % 2 === 0) {
+          const ch = pat.chords[bar];
+          playPluck(ctx, now, ch[(pos / 2) % ch.length] * 2, 0.065);
+        }
+        if (pat.cowbell?.includes(pos)) {
+          playPluck(ctx, now, pos % 4 === 0 ? 587.3 : 784, 0.1, 'square');
+        }
+        playVinylTick(ctx, now);
+        step16++;
+      };
+
+      tick();
+      seqTimer = setInterval(tick, stepMs);
+    }
+
+    async function toggleVoiceoverRecord() {
+      if (state.audio.isRecordingVo && voRecorder) {
+        voRecorder.stop();
+        return;
+      }
+      if (!navigator.mediaDevices?.getUserMedia) {
+        flashToast('Microphone access is unavailable in this browser.');
+        return;
+      }
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        voChunks = [];
+        voRecorder = new MediaRecorder(stream);
+        voRecorder.ondataavailable = e => { if (e.data.size) voChunks.push(e.data); };
+        voRecorder.onstop = () => {
+          stream.getTracks().forEach(t => t.stop());
+          const blob = new Blob(voChunks, { type: voRecorder.mimeType || 'audio/webm' });
+          state.audio.voUrl = URL.createObjectURL(blob);
+          state.audio.voDurationSec = Number(((performance.now() - voRecStart) / 1000).toFixed(1));
+          state.audio.isRecordingVo = false;
+          flashToast(`Recorded ${state.audio.voDurationSec}s local voiceover!`);
+          renderAll();
+        };
+        voRecStart = performance.now();
+        state.audio.isRecordingVo = true;
+        voRecorder.start();
+        renderMain();
+      } catch {
+        flashToast('Mic permission denied — voiceover not recorded.');
+      }
+    }
+
+    function resetSfx() { firedSfx.clear(); }
+    function syncSfx(t) {
+      if (!state.audio.sfxEnabled || state.muted) return;
+      for (const ev of state.sfx) {
+        if (t >= ev.timeSec && t - ev.timeSec < 0.14 && !firedSfx.has(ev.id)) {
+          firedSfx.add(ev.id); playSfx(ev.kind, ev.volume || 0.72);
+        }
+      }
+    }
+
+    return { ensure, applyMixer, updateAutoDuck, exportStream, connectElement, playSfx, startMusic, stopMusic, resetSfx, syncSfx, toggleVoiceoverRecord };
+  })();
+
+  /* =========================================================================
+   * 3. HELPERS, SYNC & SAMPLE PROJECT
+   * ========================================================================= */
+  const fmt = s => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`;
+  const fmtBytes = b => b < 1048576 ? `${(b / 1024).toFixed(1)} KB` : `${(b / 1048576).toFixed(2)} MB`;
+  const esc = s => String(s || '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+  const totalDuration = () => Number(Math.max(state.clips.reduce((a, c) => a + Math.max(0.1, c.trimEndSec - c.trimStartSec), 0), 6).toFixed(2));
+
+  function buildWords(text, start, end, emph = []) {
+    const toks = text.trim().split(/\s+/).filter(Boolean);
+    const step = Math.max(0.3, end - start) / Math.max(1, toks.length);
+    const set = new Set(emph.map(w => w.toLowerCase()));
+    return toks.map((w, i) => ({
+      word: w,
+      startSec: Number((start + i * step).toFixed(2)),
+      endSec: Number((start + (i + 1) * step).toFixed(2)),
+      emphasis: set.has(w.toLowerCase().replace(/[^a-z0-9$]/g, '')) || w.includes('$'),
+    }));
+  }
+
+  function syncFromBeats() {
+    state.overlays = []; state.zooms = [];
+    const customSfx = state.sfx.filter(s => s.custom);
+    const beatSfx = [];
+
+    for (const b of state.beats) {
+      if (b.overlayType !== 'none' && (b.overlayText || '').trim()) {
+        state.overlays.push({
+          id: 'ov_' + b.id, beatId: b.id, type: b.overlayType,
+          startSec: b.startSec, endSec: b.endSec, text: b.overlayText,
+          subtext: b.overlaySubtext || '', sender: b.overlaySender || '',
+          animation: b.overlayAnimation || 'pop-spring',
+          behindSubject: Boolean(b.behindSubject || b.overlayType === 'text-behind'),
+          positionY: b.overlayType === 'lower-third' ? 0.8 : b.overlayType === 'imessage' || b.overlayType === 'stripe-dm' ? 0.31 : b.overlayType === 'step-counter' ? 0.13 : 0.24,
+          beatIndex: b.index, totalBeats: state.beats.length,
+        });
+        const kindMap = { imessage: 'imessage', 'stripe-dm': 'chaching', 'rolling-counter': 'chaching', 'notes-checklist': 'typing', 'hook-stat': 'whoosh', 'sticker-badge': 'ding', 'highlighter-note': 'pageflip' };
+        beatSfx.push({ id: 'sfx_' + b.id, timeSec: b.startSec, volume: 0.65, kind: kindMap[b.overlayType] || 'pop', label: b.label });
+      }
+      if (b.transition && b.transition !== 'none' && b.startSec > 0.05) {
+        beatSfx.push({ id: 'tr_sfx_' + b.id, timeSec: Math.max(0, b.startSec - 0.05), volume: 0.55, kind: b.transition === 'glitch-cut' ? 'glitch' : b.transition === 'light-leak' ? 'shutter' : 'whoosh', label: b.transition });
+      }
+      if (b.zoomScale > 1.02) {
+        state.zooms.push({
+          id: 'zm_' + b.id, beatId: b.id, startSec: b.startSec, endSec: b.endSec,
+          scale: b.zoomScale, focusX: 0.5, focusY: 0.44,
+          easing: state.brand.zoomStyle === 'smooth-push' ? 'smooth' : 'punch',
+          label: b.zoomNote,
+        });
+      }
+    }
+    state.sfx = [...beatSfx, ...customSfx];
+  }
+
+  function drawRefThumb(top, bot, kicker, head, cap, accent) {
+    const c = document.createElement('canvas'); c.width = 240; c.height = 400;
+    const x = c.getContext('2d');
+    const g = x.createLinearGradient(0, 0, 0, 400); g.addColorStop(0, top); g.addColorStop(1, bot);
+    x.fillStyle = g; x.fillRect(0, 0, 240, 400);
+    x.fillStyle = 'rgba(255,255,255,0.06)'; x.fillRect(32, 30, 176, 180);
+    x.fillStyle = '#25211f';
+    x.beginPath(); x.arc(120, 215, 30, 0, Math.PI * 2); x.fill();
+    x.beginPath(); x.ellipse(120, 320, 68, 86, 0, Math.PI, Math.PI * 2); x.fill();
+    x.textAlign = 'center';
+    x.fillStyle = 'rgba(255,255,255,0.84)'; x.font = '600 10px sans-serif'; x.fillText(kicker, 120, 96);
+    x.fillStyle = accent; x.font = '700 28px Georgia, serif'; x.fillText(head, 120, 130);
+    x.fillStyle = '#fff'; x.font = '700 15px sans-serif'; x.fillText(cap, 120, 290);
+    return c.toDataURL('image/png');
+  }
+
+  function defaultBrand() {
+    return {
+      name: 'Editorial Creator Style (3 Refs)',
+      titleFont: 'Georgia, "Times New Roman", serif',
+      captionFont: '-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+      primaryColor: '#faf8f5', accentColor: '#f59e0b', highlightColor: '#fde047',
+      captionStyle: 'reel-pop', captionPosition: 'center', pacing: 'fast-cut',
+      zoomIntensity: 1.15, zoomStyle: 'punch-in', colorGrade: 'warm-editorial',
+      notes: 'Warm studio tones, rolling $150k hooks, macOS floating B-roll, whip-pan transitions, and Lo-Fi Hip-Hop groove.',
+    };
+  }
+
+  function loadSampleProject() {
+    state.playing = false; AudioEngine.stopMusic(); state.timeSec = 0;
+    state.projectName = 'Creator Reel · All-in-One Pack';
+    state.aspectRatio = '9:16';
+    state.brand = defaultBrand();
+    state.activePreset = 'editorial';
+    state.fx = { grain: 0.28, halation: 0.22, vhs: false, glitch: 0, handheld: 0.15, vignette: 0.36, progressBar: true };
+    state.bpmSync = true;
+    state.audio.musicBed = 'lofi-hiphop'; state.audio.bpm = 84; state.audio.vinylCrackle = true;
+
+    const wf = Array.from({ length: 84 }, (_, i) => {
+      const t = (i / 84) * 14.5;
+      if ((t > 5.55 && t < 6.35) || (t > 10.65 && t < 11.35)) return 0.03;
+      return Number((0.28 + Math.abs(Math.sin(i * 0.45)) * 0.54).toFixed(2));
+    });
+    const rawThumb = drawRefThumb('#463b32', '#1b1816', 'RAW ROUGH CUT', '00:14.5', 'talking head', '#faf8f5');
+    const r1 = drawRefThumb('#4a3c31', '#1c1917', 'HOW TO NEGOTIATE A', '$150,000', 'captions', '#f5d08a');
+    const r2 = drawRefThumb('#3d352d', '#18181b', '3 THINGS I LEARNED AT', '$250,000', 'pacing', '#fde68a');
+    const r3 = drawRefThumb('#2c3439', '#121519', 'THE SYSTEM THAT SAVES', '10 HRS/WK', 'storyboards', '#fbbf24');
+
+    state.media = [
+      { id: 'sample_raw', name: 'rough-cut-creator-reel.mp4', folder: 'raw', mimeType: 'video/mp4', sizeBytes: 18420000, durationSec: 14.5, width: 1080, height: 1920, thumbnailUrl: rawThumb, isSyntheticSample: true, dominantColors: ['#785f4a','#f59e0b','#faf8f5'], waveform: wf, silentRanges: [{ startSec: 5.55, endSec: 6.35 }, { startSec: 10.65, endSec: 11.35 }] },
+      { id: 'ref_1', name: 'ref-editorial-150k-hook.png', folder: 'reference', mimeType: 'image/png', sizeBytes: 420000, durationSec: 4, width: 1080, height: 1920, thumbnailUrl: r1, objectUrl: r1, dominantColors: ['#f5d08a','#4a3c31','#faf8f5','#1c1917'], waveform: [] },
+      { id: 'ref_2', name: 'ref-bold-serif-250k.png', folder: 'reference', mimeType: 'image/png', sizeBytes: 398000, durationSec: 4, width: 1080, height: 1920, thumbnailUrl: r2, objectUrl: r2, dominantColors: ['#fde68a','#3d352d','#ffffff','#18181b'], waveform: [] },
+      { id: 'ref_3', name: 'ref-kinetic-captions.png', folder: 'reference', mimeType: 'image/png', sizeBytes: 412000, durationSec: 4, width: 1080, height: 1920, thumbnailUrl: r3, objectUrl: r3, dominantColors: ['#fbbf24','#2c3439','#faf8f5','#121519'], waveform: [] },
+    ];
+    state.clips = [{ id: 'clip_1', mediaId: 'sample_raw', mediaName: 'rough-cut-creator-reel.mp4', trimStartSec: 0, trimEndSec: 14.5, timelineStartSec: 0, label: 'Rough Cut A-Roll' }];
+    state.captions = [
+      { id: 'c1', startSec: 0.2, endSec: 3.1, text: 'Nobody tells you how to build a $150,000 workflow for free', words: buildWords('Nobody tells you how to build a $150,000 workflow for free', 0.2, 3.1, ['$150,000','free']) },
+      { id: 'c2', startSec: 3.2, endSec: 5.5, text: 'especially when your total compensation package depends on speed', words: buildWords('especially when your total compensation package depends on speed', 3.2, 5.5, ['total','compensation','package']) },
+      { id: 'c3', startSec: 6.4, endSec: 9.2, text: 'Drop three reference reels so your brand sheet locks automatically', words: buildWords('Drop three reference reels so your brand sheet locks automatically', 6.4, 9.2, ['reference','brand','sheet']) },
+      { id: 'c4', startSec: 9.3, endSec: 11.9, text: 'then approve every beat on your storyboard before you export', words: buildWords('then approve every beat on your storyboard before you export', 9.3, 11.9, ['storyboard','export']) },
+      { id: 'c5', startSec: 12.0, endSec: 14.3, text: 'One click for Draft 2 and your reel is ready', words: buildWords('One click for Draft 2 and your reel is ready', 12.0, 14.3, ['Draft','2','ready']) },
+    ];
+    state.beats = [
+      { id: 'b1', index: 1, startSec: 0, endSec: 3.2, label: 'Beat 1 · Rolling Hook', visualNote: 'Rolling stat counter from $0 to $150,000 on frame 1.', animationNote: 'Rolling counter + cha-ching SFX.', zoomNote: 'Hold wide cover frame (1.00x).', overlayType: 'rolling-counter', overlayText: '$150,000', overlaySubtext: 'THE $0 CREATOR WORKFLOW', overlayAnimation: 'fade-block', behindSubject: false, zoomScale: 1.0, transition: 'none', brollMediaId: '', brollStyle: 'macos-window', changeRequest: '', status: 'pending' },
+      { id: 'b2', index: 2, startSec: 3.2, endSec: 5.6, label: 'Beat 2 · Emphasis + Notes', visualNote: 'Apple Notes checklist checking off live + punch-in.', animationNote: 'Whip-pan in + sequential checkmarks.', zoomNote: 'Punch-in 0:03.2 to 0:05.6 (1.16x).', overlayType: 'notes-checklist', overlayText: 'Extract Brand Sheet|Approve Storyboard|Export Free', overlaySubtext: 'Creator Checklist', overlayAnimation: 'pop-spring', behindSubject: false, zoomScale: 1.16, transition: 'whip-pan', brollMediaId: '', brollStyle: 'macos-window', changeRequest: 'make this look like an iMessage 💬', status: 'pending' },
+      { id: 'b3', index: 3, startSec: 6.3, endSec: 9.2, label: 'Beat 3 · Depth + Floating Ref', visualNote: 'Bold headline behind speaker + macOS floating reference card.', animationNote: 'Light-leak flash + slide-up behind subject.', zoomNote: 'Subtle push-in (1.08x).', overlayType: 'text-behind', overlayText: 'BRAND SHEET', overlaySubtext: '3 REFS LOCKED', overlayAnimation: 'slide-up', behindSubject: true, zoomScale: 1.08, transition: 'light-leak', brollMediaId: 'ref_1', brollStyle: 'macos-window', changeRequest: '', status: 'pending' },
+      { id: 'b4', index: 4, startSec: 9.2, endSec: 12.0, label: 'Beat 4 · Stripe / DM Alert', visualNote: 'Floating notification alert with highlighter emphasis.', animationNote: 'Zoom-through + pop-spring alert.', zoomNote: 'Punch-in 0:09.2 to 0:12.0 (1.13x).', overlayType: 'stripe-dm', overlayText: '+$4,500.00 Payment Received', overlaySender: 'Stripe · 1m ago', overlaySubtext: 'Creator Sponsorship Paid', overlayAnimation: 'pop-spring', behindSubject: false, zoomScale: 1.13, transition: 'zoom-through', brollMediaId: '', brollStyle: 'iphone-card', changeRequest: '', status: 'pending' },
+      { id: 'b5', index: 5, startSec: 12.0, endSec: 14.5, label: 'Beat 5 · Outro Highlighter', visualNote: 'Yellow marker highlight + lower-third CTA.', animationNote: 'Film dissolve + marker swipe.', zoomNote: 'Return to 1.00x wide frame.', overlayType: 'highlighter-note', overlayText: 'DRAFT 2 READY', overlaySubtext: '100% Free · Local Browser Studio', overlayAnimation: 'slide-up', behindSubject: false, zoomScale: 1.0, transition: 'dissolve', brollMediaId: '', brollStyle: 'clean-card', changeRequest: '', status: 'pending' },
+    ];
+    syncFromBeats();
+    state.drafts = [{ id: 'd1', version: 1, beats: structuredClone(state.beats), summary: 'Draft 1' }];
+    state.activeDraftId = 'd1';
+    flashToast('Loaded All-in-One Sample Reel · Press ▶ to hear Lo-Fi Beat + see FX!');
+    renderAll();
+  }
+
+  function newBlankProject() {
+    state.playing = false; AudioEngine.stopMusic(); state.timeSec = 0;
+    state.projectName = 'New Reel Project'; state.media = []; state.clips = []; state.captions = [];
+    state.beats = []; state.overlays = []; state.zooms = []; state.sfx = []; state.drafts = [];
+    state.brand = defaultBrand(); state.tab = 'folders';
+    flashToast('Clean project ready — add clips to /raw or /reference');
+    renderAll();
+  }
+
+  function pushUndo(label) {
+    state.undoStack.push({
+      label, clips: structuredClone(state.clips), beats: structuredClone(state.beats),
+      captions: structuredClone(state.captions), brand: structuredClone(state.brand),
+      fx: structuredClone(state.fx), audio: structuredClone(state.audio),
+      captionsCfg: structuredClone(state.captionsCfg), aspectRatio: state.aspectRatio, bpmSync: state.bpmSync,
+    });
+    if (state.undoStack.length > 20) state.undoStack.shift();
+    document.getElementById('btn-undo').disabled = false;
+  }
+
+  function doUndo() {
+    const s = state.undoStack.pop(); if (!s) return;
+    Object.assign(state, { clips: s.clips, beats: s.beats, captions: s.captions, brand: s.brand, fx: s.fx, audio: s.audio, captionsCfg: s.captionsCfg, aspectRatio: s.aspectRatio, bpmSync: s.bpmSync });
+    syncFromBeats(); flashToast('Undid: ' + s.label); renderAll();
+  }
+
+  function flashToast(msg) {
+    state.toast = msg; renderMain();
+    clearTimeout(flashToast._t);
+    flashToast._t = setTimeout(() => { state.toast = null; renderMain(); }, 4200);
+  }
+
+  /* =========================================================================
+   * 4. STORYBOARD REVISION & NATURAL-LANGUAGE LOCAL AI COPILOT
+   * ========================================================================= */
+  function reviseBeatWithNote(beat, note) {
+    const l = note.toLowerCase();
+    const b = { ...beat, status: 'revised', changeRequest: '' };
+    const log = [];
+    const q = note.match(/["“']([^"”']{2,90})["”']/);
+    if (q) { b.overlayText = q[1].trim(); log.push(`text → "${b.overlayText}"`); }
+    const money = note.match(/\$[\d,]+k?/i);
+    if (money && !q) { b.overlayText = money[0]; log.push(`figure → ${money[0]}`); }
+
+    if (/imessage|chat bubble|text message/.test(l)) {
+      b.overlayType = 'imessage'; b.overlaySender = 'iMessage'; b.overlaySubtext = 'Delivered'; b.behindSubject = false;
+      b.visualNote = 'Blue iMessage chat bubble card.'; log.push('switched to iMessage bubble');
+    } else if (/counter|rolling|count up/.test(l)) {
+      b.overlayType = 'rolling-counter'; b.behindSubject = false; b.visualNote = 'Animated rolling stat counter.'; log.push('switched to Rolling Counter');
+    } else if (/notes|checklist|todo/.test(l)) {
+      b.overlayType = 'notes-checklist'; b.behindSubject = false;
+      if (!b.overlayText.includes('|')) b.overlayText = 'Study 3 Reference Reels|Approve Storyboard|Export Free';
+      b.visualNote = 'Apple Notes card with animated checkmarks.'; log.push('switched to Apple Notes Checklist');
+    } else if (/stripe|payment|notification|dm alert/.test(l)) {
+      b.overlayType = 'stripe-dm'; b.overlaySender = 'Stripe · now'; b.overlaySubtext = 'Payment received'; b.behindSubject = false;
+      if (!q && !money) b.overlayText = '+$4,500.00 Received';
+      b.visualNote = 'Stripe / DM notification alert card.'; log.push('switched to Notification Alert');
+    } else if (/highlight|marker|arrow/.test(l)) {
+      b.overlayType = 'highlighter-note'; b.behindSubject = false; b.visualNote = 'Animated yellow highlighter stroke + arrow.'; log.push('switched to Highlighter Note');
+    } else if (/step|progress pill/.test(l)) {
+      b.overlayType = 'step-counter'; b.behindSubject = false; b.visualNote = 'Retention step progress pill.'; log.push('switched to Step Counter');
+    } else if (/behind|cutout/.test(l)) {
+      b.overlayType = 'text-behind'; b.behindSubject = true; b.visualNote = 'Bold depth title behind speaker.'; log.push('text behind speaker');
+    } else if (/hook|cover/.test(l)) {
+      b.overlayType = 'hook-stat'; b.behindSubject = false; log.push('editorial hook title');
+    } else if (/sticker|badge/.test(l)) {
+      b.overlayType = 'sticker-badge'; b.behindSubject = false; log.push('sticker badge');
+    } else if (/lower third|cta/.test(l)) {
+      b.overlayType = 'lower-third'; b.behindSubject = false; log.push('lower third');
+    } else if (/remove overlay|no text/.test(l)) {
+      b.overlayType = 'none'; log.push('removed overlay');
+    }
+
+    // Floating B-Roll & Split-Screen parsing
+    if (/split screen|50\/50|50-50/.test(l)) {
+      const ref = state.media.find(m => m.folder === 'reference') || state.media[0];
+      if (ref) { b.brollMediaId = ref.id; b.brollStyle = 'split-50'; log.push('enabled 50/50 split-screen'); }
+    } else if (/macos|window|screenshot|polaroid|iphone frame|b-roll|broll/.test(l)) {
+      const ref = state.media.find(m => m.folder === 'reference') || state.media[0];
+      if (ref) {
+        b.brollMediaId = ref.id;
+        b.brollStyle = /polaroid/.test(l) ? 'polaroid' : /iphone/.test(l) ? 'iphone-card' : /clean/.test(l) ? 'clean-card' : 'macos-window';
+        log.push(`attached ${b.brollStyle} B-Roll card`);
+      }
+    }
+
+    // Transitions
+    if (/whip/.test(l)) { b.transition = 'whip-pan'; log.push('whip-pan transition'); }
+    else if (/light leak|flash/.test(l)) { b.transition = 'light-leak'; log.push('light-leak transition'); }
+    else if (/zoom through|zoom-through/.test(l)) { b.transition = 'zoom-through'; log.push('zoom-through transition'); }
+    else if (/glitch/.test(l)) { b.transition = 'glitch-cut'; log.push('RGB glitch transition'); }
+    else if (/dissolve/.test(l)) { b.transition = 'dissolve'; log.push('film dissolve'); }
+    else if (/slide/.test(l)) { b.transition = 'slide-push'; log.push('slide push'); }
+
+    if (/no zoom|remove zoom/.test(l)) { b.zoomScale = 1.0; b.zoomNote = 'Static (1.00x).'; log.push('removed zoom'); }
+    else if (/bigger zoom|more zoom|punch/.test(l)) {
+      b.zoomScale = Number(Math.min(1.32, Math.max(1.18, b.zoomScale + 0.08)).toFixed(2));
+      b.zoomNote = `Punch-in ${fmt(b.startSec)}–${fmt(b.endSec)} (${b.zoomScale}x).`; log.push(`zoom ${b.zoomScale}x`);
+    }
+
+    if (!log.length) {
+      b.visualNote = 'Revised: ' + note;
+      if (b.overlayType === 'none') b.overlayType = 'callout-card';
+      if (note.length <= 42) b.overlayText = note;
+      log.push(`applied "${note}"`);
+    }
+    return { beat: b, summary: `${b.label}: ${log.join(', ')}` };
+  }
+
+  function generateNextDraft() {
+    pushUndo('Generate Draft');
+    const nextVer = state.drafts.reduce((m, d) => Math.max(m, d.version), 0) + 1;
+    const logs = [];
+    state.beats = state.beats.map(b => {
+      const note = (b.changeRequest || '').trim();
+      if (!note) return b;
+      const r = reviseBeatWithNote(b, note);
+      logs.push(r.summary); return r.beat;
+    });
+    syncFromBeats();
+    const d = { id: 'd' + nextVer + '_' + Date.now(), version: nextVer, beats: structuredClone(state.beats) };
+    state.drafts.push(d); state.activeDraftId = d.id;
+    flashToast(logs.length ? `Notes sent · Draft ${nextVer} ready (${logs.length} beat update${logs.length>1?'s':''})` : `Saved Draft ${nextVer}`);
+    renderAll();
+  }
+
+  function trimSilences() {
+    pushUndo('Auto-cut silences');
+    const next = []; let cur = 0, rem = 0, cuts = 0;
+    for (const c of state.clips) {
+      const m = state.media.find(x => x.id === c.mediaId);
+      const sil = (m?.silentRanges || []).filter(s => s.endSec > c.trimStartSec + 0.15 && s.startSec < c.trimEndSec - 0.15);
+      if (!sil.length) { next.push({ ...c, timelineStartSec: Number(cur.toFixed(2)) }); cur += c.trimEndSec - c.trimStartSec; continue; }
+      let seg = c.trimStartSec;
+      for (const s of sil) {
+        const cs = Math.max(seg, s.startSec), ce = Math.min(c.trimEndSec, s.endSec);
+        if (cs - seg > 0.25) { next.push({ ...c, id: c.id + '_' + next.length, trimStartSec: Number(seg.toFixed(2)), trimEndSec: Number(cs.toFixed(2)), timelineStartSec: Number(cur.toFixed(2)), label: `${c.label} #${next.length + 1}` }); cur += cs - seg; }
+        rem += Math.max(0, ce - cs); cuts++; seg = ce;
+      }
+      if (c.trimEndSec - seg > 0.25) { next.push({ ...c, id: c.id + '_' + next.length, trimStartSec: Number(seg.toFixed(2)), trimEndSec: Number(c.trimEndSec.toFixed(2)), timelineStartSec: Number(cur.toFixed(2)), label: `${c.label} #${next.length + 1}` }); cur += c.trimEndSec - seg; }
+    }
+    if (next.length) state.clips = next;
+    return { cuts, rem: Number(rem.toFixed(1)) };
+  }
+
+  function runCopilot(prompt) {
+    pushUndo('Copilot: ' + prompt.slice(0, 24));
+    const snap = state.undoStack[state.undoStack.length - 1];
+    const l = prompt.toLowerCase(), acts = [];
+
+    if (/silence|dead air|pause/.test(l)) {
+      const r = trimSilences();
+      acts.push(r.cuts ? `Removed ${r.cuts} silent gap(s) (−${r.rem}s)` : 'No silent gaps left to trim');
+    }
+    if (/16:9|youtube|landscape/.test(l)) { state.aspectRatio = '16:9'; acts.push('Reframed to 16:9'); }
+    else if (/9:16|reel|vertical/.test(l)) { state.aspectRatio = '9:16'; acts.push('Reframed to 9:16'); }
+    else if (/1:1|square/.test(l)) { state.aspectRatio = '1:1'; acts.push('Reframed to 1:1'); }
+
+    // Visual FX commands
+    if (/35mm|film grain|grain/.test(l)) { state.fx.grain = 0.52; state.fx.halation = 0.42; acts.push('Enabled 35mm Film Grain + Warm Halation'); }
+    if (/vhs|camcorder|retro/.test(l)) { state.fx.vhs = true; state.fx.grain = 0.45; acts.push('Enabled VHS Camcorder REC overlay'); }
+    if (/handheld|shake/.test(l)) { state.fx.handheld = 0.4; acts.push('Enabled Handheld Camera Drift'); }
+    if (/rgb|chromatic/.test(l)) { state.fx.glitch = 0.38; acts.push('Enabled RGB Chromatic Glitch'); }
+    if (/clean fx|no fx|reset fx/.test(l)) { state.fx = { grain: 0, halation: 0, vhs: false, glitch: 0, handheld: 0, vignette: 0.18, progressBar: false }; acts.push('Cleared Visual FX layers'); }
+
+    // Vibe preset shortcuts
+    if (/viral preset|high energy/.test(l)) { VIBE_PRESETS[1].apply(); state.activePreset = 'viral'; acts.push('Applied High-Energy Viral preset'); }
+    else if (/aesthetic film|film preset/.test(l)) { VIBE_PRESETS[2].apply(); state.activePreset = 'film35'; acts.push('Applied Aesthetic 35mm Film preset'); }
+
+    // Caption styles
+    if (/hormozi|emoji/.test(l)) { state.brand.captionStyle = 'hormozi-emoji'; acts.push('Switched to Hormozi Multi-Color + Auto-Emoji captions'); }
+    else if (/typewriter/.test(l)) { state.brand.captionStyle = 'typewriter-notes'; acts.push('Switched to Typewriter / Notes captions'); }
+    else if (/karaoke/.test(l)) { state.brand.captionStyle = 'karaoke-bar'; acts.push('Switched to Karaoke Highlight Bar'); }
+    else if (/uppercase|all caps/.test(l)) { state.captionsCfg.uppercase = true; acts.push('Enabled UPPERCASE captions'); }
+
+    // Music & BPM
+    const bpmMatch = l.match(/(\d{2,3})\s*bpm/);
+    if (bpmMatch) { state.audio.bpm = Math.max(65, Math.min(145, parseInt(bpmMatch[1], 10))); acts.push(`Set Groove BPM to ${state.audio.bpm}`); }
+    if (/house|upbeat/.test(l)) { state.audio.musicBed = 'upbeat-house'; state.audio.bpm = bpmMatch ? state.audio.bpm : 122; acts.push('Music → Upbeat Pop/House'); }
+    else if (/phonk|hype/.test(l)) { state.audio.musicBed = 'phonk-hype'; state.audio.bpm = bpmMatch ? state.audio.bpm : 128; acts.push('Music → Phonk/Hype Motivation'); }
+    else if (/r&b|rnb/.test(l)) { state.audio.musicBed = 'rnb-chill'; acts.push('Music → Aesthetic R&B Chill'); }
+    else if (/piano|editorial music/.test(l)) { state.audio.musicBed = 'editorial-piano'; acts.push('Music → Luxury Editorial Piano'); }
+    else if (/lofi|lo-fi/.test(l)) { state.audio.musicBed = 'lofi-hiphop'; acts.push('Music → Lo-Fi Hip-Hop Beat'); }
+    else if (/tension|documentary/.test(l)) { state.audio.musicBed = 'doc-tension'; acts.push('Music → Documentary Tension'); }
+    else if (/acoustic|indie/.test(l)) { state.audio.musicBed = 'indie-acoustic'; acts.push('Music → Indie Acoustic Pluck'); }
+    else if (/no music|mute music/.test(l)) { state.audio.musicBed = 'none'; acts.push('Muted music bed'); }
+    if (/beat sync|bpm sync/.test(l)) { state.bpmSync = true; acts.push('Enabled BPM Beat-Sync'); }
+
+    // Beat edits (overlays, B-roll, transitions, zooms)
+    if (/imessage|counter|notes|checklist|stripe|payment|highlight|behind|cutout|zoom|split|macos|polaroid|whip|light leak|dissolve|sticker|lower third/.test(l) && state.beats.length) {
+      const bm = l.match(/beat\s*#?(\d+)/);
+      const idx = bm ? Math.max(0, Math.min(state.beats.length - 1, parseInt(bm[1], 10) - 1))
+        : Math.max(0, state.beats.findIndex(b => state.timeSec >= b.startSec && state.timeSec <= b.endSec));
+      const res = reviseBeatWithNote(state.beats[idx < 0 ? 0 : idx], prompt);
+      state.beats[idx < 0 ? 0 : idx] = res.beat;
+      if (res.beat.behindSubject) state.cutoutOn = true;
+      acts.push(res.summary);
+    }
+
+    syncFromBeats();
+    if (state.playing) AudioEngine.startMusic();
+    state.chat.push({ role: 'user', text: prompt });
+    state.chat.push({
+      role: 'ai',
+      text: acts.length ? `Done! Applied ${acts.length} local edit(s) across your synced Storyboard, FX & Timeline.` : 'Try: "add 35mm film grain + light leak", "rolling counter to $250,000", "Apple Notes checklist on beat 2", "50/50 split screen", "Hormozi emoji captions", or "play upbeat house at 124 BPM".',
+      actions: acts,
+      undoSnap: acts.length ? snap : null,
+    });
+    renderAll();
+  }
+
+  /* =========================================================================
+   * 5. PRO CANVAS2D COMPOSITOR (FX, 6 TRANSITIONS, 11 OVERLAYS, B-ROLL, CAPTIONS)
+   * ========================================================================= */
+  function getRes(ratio, exp = false) {
+    if (ratio === '9:16') return exp ? { w: 720, h: 1280 } : { w: 450, h: 800 };
+    if (ratio === '16:9') return exp ? { w: 1280, h: 720 } : { w: 800, h: 450 };
+    return exp ? { w: 720, h: 720 } : { w: 540, h: 540 };
+  }
+
+  function rrect(ctx, x, y, w, h, r) {
+    const rad = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + rad, y);
+    ctx.arcTo(x + w, y, x + w, y + h, rad); ctx.arcTo(x + w, y + h, x, y + h, rad);
+    ctx.arcTo(x, y + h, x, y, rad); ctx.arcTo(x, y, x + w, y, rad);
+    ctx.closePath();
+  }
+
+  // Subtle cached film grain pattern canvas for zero-lag 60fps 35mm grain
+  const grainCanvas = document.createElement('canvas');
+  grainCanvas.width = 128; grainCanvas.height = 128;
+  (() => {
+    const gx = grainCanvas.getContext('2d');
+    const img = gx.createImageData(128, 128);
+    for (let i = 0; i < img.data.length; i += 4) {
+      const v = Math.random() * 255;
+      img.data[i] = v; img.data[i + 1] = v; img.data[i + 2] = v; img.data[i + 3] = 46;
+    }
+    gx.putImageData(img, 0, 0);
+  })();
+
+  function renderFrame(ctx, w, h, t, videoEl, useSample) {
+    const brand = state.brand || defaultBrand();
+    const dur = totalDuration();
+    ctx.save();
+    ctx.clearRect(0, 0, w, h);
+
+    // Beat & Transition evaluation
+    const activeBeat = state.beats.find(b => t >= b.startSec && t <= b.endSec) || null;
+    let transProg = 1, activeTrans = 'none';
+    if (activeBeat && activeBeat.transition && activeBeat.transition !== 'none' && activeBeat.startSec > 0.05) {
+      const dt = t - activeBeat.startSec;
+      if (dt >= 0 && dt < 0.34) { activeTrans = activeBeat.transition; transProg = dt / 0.34; }
+    }
+
+    // BPM Beat-Sync micro-pulse (snaps camera & glow gently to downbeats!)
+    const beatLen = 60 / Math.max(60, state.audio.bpm);
+    const beatPhase = (t % beatLen) / beatLen;
+    const bpmPulse = state.bpmSync && state.audio.musicBed !== 'none' ? Math.exp(-beatPhase * 9) * 0.032 : 0;
+
+    // Zoom + Handheld Drift + Transition transforms
+    let scale = 1 + bpmPulse, fx = 0.5, fy = 0.5;
+    for (const z of state.zooms) {
+      if (t >= z.startSec && t <= z.endSec) {
+        const ramp = z.easing === 'punch' ? 0.14 : 0.6;
+        const f = Math.min(1, (t - z.startSec) / ramp, (z.endSec - t) / ramp);
+        scale += (z.scale - 1) * (1 - Math.pow(1 - Math.max(0, f), 3));
+        fx = z.focusX; fy = z.focusY; break;
+      }
+    }
+    let tx = 0, ty = 0, rot = 0;
+    if (state.fx.handheld > 0) {
+      tx += Math.sin(t * 2.7) * w * 0.014 * state.fx.handheld;
+      ty += Math.cos(t * 3.1) * h * 0.012 * state.fx.handheld;
+      rot += Math.sin(t * 1.9) * 0.018 * state.fx.handheld;
+    }
+    if (activeTrans === 'whip-pan') tx += (1 - transProg) * (1 - transProg) * w * 0.42;
+    else if (activeTrans === 'slide-push') ty += (1 - transProg) * h * 0.25;
+    else if (activeTrans === 'zoom-through') scale *= 1 + (1 - transProg) * 0.45;
+
+    const behind = state.overlays.filter(o => o.behindSubject && state.cutoutOn);
+    const front = state.overlays.filter(o => !o.behindSubject || !state.cutoutOn);
+    const grade = brand.colorGrade === 'warm-editorial' ? 'contrast(1.06) saturate(1.08) sepia(0.08)'
+      : brand.colorGrade === 'golden-hour' ? 'contrast(1.08) saturate(1.18) sepia(0.17) brightness(1.03)'
+      : brand.colorGrade === 'crisp-contrast' ? 'contrast(1.16) saturate(1.06)' : 'none';
+
+    const brollMedia = activeBeat?.brollMediaId ? state.media.find(m => m.id === activeBeat.brollMediaId) : null;
+    const isSplit50 = Boolean(brollMedia && activeBeat?.brollStyle === 'split-50');
+
+    // Main Camera Layer
+    ctx.save();
+    ctx.translate(w * fx + tx, h * fy + ty);
+    ctx.rotate(rot); ctx.scale(scale, scale);
+    ctx.translate(-w * fx, -h * fy);
+    if (activeTrans === 'whip-pan') ctx.filter = `${grade === 'none' ? '' : grade + ' '}blur(${Math.round((1 - transProg) * 9)}px)`;
+    else ctx.filter = grade;
+
+    const drawVideoInRect = (rx, ry, rw, rh) => {
+      const vw = videoEl.videoWidth || rw, vh = videoEl.videoHeight || rh;
+      const vr = vw / vh, cr = rw / rh;
+      let sx = 0, sy = 0, sw = vw, sh = vh;
+      if (vr > cr) { sw = vh * cr; sx = (vw - sw) / 2; }
+      else { sh = vw / cr; sy = (vh - sh) / 2; }
+      ctx.drawImage(videoEl, sx, sy, sw, sh, rx, ry, rw, rh);
+    };
+
+    const speakerY = isSplit50 ? h * 0.5 : 0;
+    const speakerH = isSplit50 ? h * 0.5 : h;
+
+    if (!useSample && videoEl && videoEl.readyState >= 2 && videoEl.videoWidth > 0) {
+      drawVideoInRect(0, speakerY, w, speakerH); ctx.filter = 'none';
+      if (behind.length && !isSplit50) {
+        behind.forEach(o => drawOverlay(ctx, o, w, h, t, brand));
+        ctx.save();
+        ctx.beginPath(); ctx.ellipse(w * 0.5, h * 0.62, w * 0.27, h * 0.34, 0, 0, Math.PI * 2); ctx.clip();
+        ctx.filter = grade; drawVideoInRect(0, 0, w, h); ctx.restore();
+      }
+    } else {
+      ctx.save();
+      if (isSplit50) { ctx.beginPath(); ctx.rect(0, speakerY, w, speakerH); ctx.clip(); ctx.translate(0, h * 0.14); }
+      const bg = ctx.createLinearGradient(0, 0, w * 0.25, h);
+      bg.addColorStop(0, '#3b322a'); bg.addColorStop(0.55, '#26211d'); bg.addColorStop(1, '#141211');
+      ctx.fillStyle = bg; ctx.fillRect(0, -h * 0.2, w, h * 1.3);
+      ctx.fillStyle = '#574c41'; rrect(ctx, w * 0.2, h * 0.07, w * 0.6, h * 0.33, 6); ctx.fill();
+      ctx.fillStyle = '#627064'; ctx.fillRect(w * 0.22, h * 0.085, w * 0.56, h * 0.3);
+      ctx.fillStyle = '#4a2e1f'; rrect(ctx, -10, h * 0.54, w + 20, h * 0.24, 18); ctx.fill();
+      ctx.fillStyle = '#2e2724'; ctx.fillRect(0, h * 0.74, w, h * 0.3);
+      ctx.filter = 'none';
+
+      if (!isSplit50) behind.forEach(o => drawOverlay(ctx, o, w, h, t, brand));
+
+      ctx.filter = grade;
+      const br = Math.sin(t * 2.1) * h * 0.004, cx = w * 0.5 + Math.sin(t * 3.2) * w * 0.003, sy = h * 0.67 + br;
+      ctx.fillStyle = '#141518';
+      ctx.beginPath(); ctx.ellipse(cx, h * 0.88 + br, w * 0.34, h * 0.26, 0, Math.PI, Math.PI * 2); ctx.fill();
+      ctx.fillRect(cx - w * 0.34, h * 0.87 + br, w * 0.68, h * 0.24);
+      ctx.fillStyle = '#181414';
+      ctx.beginPath(); ctx.ellipse(cx, sy - h * 0.13, w * 0.145, h * 0.125, 0, 0, Math.PI * 2); ctx.fill();
+      rrect(ctx, cx - w * 0.145, sy - h * 0.13, w * 0.29, h * 0.19, 26); ctx.fill();
+      ctx.fillStyle = '#c49073'; ctx.fillRect(cx - w * 0.036, sy - h * 0.08, w * 0.072, h * 0.075);
+      ctx.fillStyle = '#d39f82'; ctx.beginPath(); ctx.ellipse(cx, sy - h * 0.15, w * 0.1, h * 0.088, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#181414'; ctx.beginPath(); ctx.arc(cx, sy - h * 0.17, w * 0.104, Math.PI * 1.05, Math.PI * 1.95); ctx.fill();
+      ctx.fillStyle = '#1f1918';
+      ctx.beginPath(); ctx.arc(cx - w * 0.035, sy - h * 0.158, Math.max(2, w * 0.008), 0, Math.PI * 2);
+      ctx.arc(cx + w * 0.035, sy - h * 0.158, Math.max(2, w * 0.008), 0, Math.PI * 2); ctx.fill();
+      const silent = (t > 5.55 && t < 6.35) || (t > 10.65 && t < 11.35);
+      const mouth = silent ? 0.15 : 0.25 + Math.abs(Math.sin(t * 14)) * 0.72;
+      ctx.fillStyle = '#7c413c'; ctx.beginPath(); ctx.ellipse(cx, sy - h * 0.105, w * 0.022, Math.max(1.5, h * 0.009 * mouth), 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#27272a'; rrect(ctx, cx - w * 0.018, sy - h * 0.005, w * 0.036, h * 0.032, 6); ctx.fill();
+      ctx.fillStyle = brand.accentColor; ctx.beginPath(); ctx.arc(cx, sy + h * 0.01, Math.max(2, w * 0.006), 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+    ctx.restore();
+
+    // 50/50 Split-Screen Top B-Roll OR Floating Framed B-Roll Card
+    if (brollMedia) {
+      const im = getLoadedImage(brollMedia.objectUrl || brollMedia.thumbnailUrl);
+      if (im && im.complete && im.naturalWidth > 0) {
+        if (isSplit50) {
+          ctx.save();
+          ctx.beginPath(); ctx.rect(0, 0, w, h * 0.5); ctx.clip();
+          const ir = im.naturalWidth / im.naturalHeight, cr = w / (h * 0.5);
+          let sx = 0, sy = 0, sw = im.naturalWidth, sh = im.naturalHeight;
+          if (ir > cr) { sw = sh * cr; sx = (im.naturalWidth - sw) / 2; }
+          else { sh = sw / cr; sy = (im.naturalHeight - sh) / 2; }
+          ctx.drawImage(im, sx, sy, sw, sh, 0, 0, w, h * 0.5);
+          ctx.restore();
+          ctx.fillStyle = brand.accentColor; ctx.fillRect(0, h * 0.5 - 2, w, 4);
+        } else {
+          drawFloatingBroll(ctx, im, activeBeat, w, h, t);
+        }
+      }
+    }
+
+    // Visual FX Layers: Halation Bloom, Vignette, 35mm Grain, RGB Glitch, VHS REC
+    if (state.fx.halation > 0) {
+      const hal = ctx.createRadialGradient(w * 0.25, h * 0.2, 10, w * 0.35, h * 0.3, w * 0.85);
+      hal.addColorStop(0, `rgba(255, 214, 140, ${state.fx.halation * 0.34})`);
+      hal.addColorStop(1, 'rgba(255, 190, 100, 0)');
+      ctx.fillStyle = hal; ctx.fillRect(0, 0, w, h);
+    }
+
+    if (state.fx.vignette > 0) {
+      const vig = ctx.createRadialGradient(w * 0.5, h * 0.48, w * 0.24, w * 0.5, h * 0.5, h * 0.72);
+      vig.addColorStop(0, 'rgba(0,0,0,0)'); vig.addColorStop(1, `rgba(0,0,0,${state.fx.vignette * 0.82})`);
+      ctx.fillStyle = vig; ctx.fillRect(0, 0, w, h);
+    }
+
+    if (state.fx.grain > 0) {
+      ctx.save();
+      ctx.globalAlpha = state.fx.grain * 0.48;
+      const ox = -Math.floor((Math.sin(t * 97) * 0.5 + 0.5) * 64);
+      const oy = -Math.floor((Math.cos(t * 73) * 0.5 + 0.5) * 64);
+      const pat = ctx.createPattern(grainCanvas, 'repeat');
+      if (pat) { ctx.translate(ox, oy); ctx.fillStyle = pat; ctx.fillRect(-ox, -oy, w + 128, h + 128); }
+      ctx.restore();
+    }
+
+    const glitchAmt = Math.max(state.fx.glitch, activeTrans === 'glitch-cut' ? (1 - transProg) * 0.95 : 0);
+    if (glitchAmt > 0.04) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      ctx.fillStyle = `rgba(255, 45, 85, ${glitchAmt * 0.22})`;
+      ctx.fillRect(Math.sin(t * 48) * 14 * glitchAmt, h * 0.22, w, h * 0.08);
+      ctx.fillStyle = `rgba(56, 189, 248, ${glitchAmt * 0.22})`;
+      ctx.fillRect(-Math.cos(t * 53) * 14 * glitchAmt, h * 0.62, w, h * 0.06);
+      ctx.restore();
+    }
+
+    if (state.fx.vhs) {
+      ctx.save();
+      // Subtle scanlines
+      ctx.fillStyle = 'rgba(0,0,0,0.12)';
+      for (let y = 0; y < h; y += 5) ctx.fillRect(0, y, w, 1.5);
+      // REC dot + camcorder timestamp
+      const blink = Math.floor(t * 2) % 2 === 0;
+      ctx.fillStyle = blink ? '#ef4444' : 'rgba(239,68,68,0.25)';
+      ctx.beginPath(); ctx.arc(w * 0.09, h * 0.06, 6, 0, Math.PI * 2); ctx.fill();
+      ctx.font = `700 ${Math.round(w * 0.036)}px var(--mono)`;
+      ctx.fillStyle = 'rgba(255,255,255,0.88)'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      ctx.fillText('REC  SP', w * 0.12, h * 0.06);
+      ctx.textAlign = 'right';
+      ctx.fillText(`DEC 29 2026  ${fmt(t)}`, w * 0.92, h * 0.94);
+      ctx.restore();
+    }
+
+    // Transition Overlays (Light-Leak Flash / Film Dissolve)
+    if (activeTrans === 'light-leak') {
+      const flash = Math.sin(transProg * Math.PI);
+      const lg = ctx.createLinearGradient(0, 0, w, h);
+      lg.addColorStop(0, `rgba(255, 160, 50, ${flash * 0.72})`);
+      lg.addColorStop(0.5, `rgba(255, 240, 190, ${flash * 0.8})`);
+      lg.addColorStop(1, `rgba(245, 100, 30, ${flash * 0.5})`);
+      ctx.fillStyle = lg; ctx.fillRect(0, 0, w, h);
+    } else if (activeTrans === 'dissolve') {
+      ctx.fillStyle = `rgba(12, 14, 18, ${(1 - transProg) * 0.58})`;
+      ctx.fillRect(0, 0, w, h);
+    }
+
+    // Foreground Motion Graphics Overlays
+    front.forEach(o => drawOverlay(ctx, o, w, h, t, brand));
+
+    // Animated Captions
+    drawCaptions(ctx, w, h, t, brand);
+
+    // Top Retention Progress Bar
+    if (state.fx.progressBar) {
+      ctx.fillStyle = 'rgba(255,255,255,0.18)'; ctx.fillRect(0, 0, w, 5);
+      ctx.fillStyle = brand.accentColor; ctx.fillRect(0, 0, w * Math.min(1, t / Math.max(0.1, dur)), 5);
+    }
+    ctx.restore();
+  }
+
+  function drawFloatingBroll(ctx, img, beat, w, h, t) {
+    const local = Math.max(0, t - beat.startSec);
+    const eT = Math.min(1, local / 0.35);
+    const ease = 1 - Math.pow(1 - eT, 3);
+    const style = beat.brollStyle || 'macos-window';
+    const cardW = w * 0.64, cardH = h * 0.27;
+    const y = h * 0.26 + (1 - ease) * 26;
+
+    ctx.save();
+    ctx.globalAlpha = ease;
+    ctx.translate(w * 0.5, y);
+    ctx.rotate(style === 'polaroid' ? -0.04 : 0.015);
+    ctx.shadowColor = 'rgba(0,0,0,0.48)'; ctx.shadowBlur = 24; ctx.shadowOffsetY = 10;
+
+    if (style === 'macos-window') {
+      const barH = 22;
+      ctx.fillStyle = '#f4f3ef'; rrect(ctx, -cardW / 2, -cardH / 2 - barH, cardW, cardH + barH, 12); ctx.fill();
+      ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+      ['#ff5f56','#ffbd2e','#27c93f'].forEach((col, i) => {
+        ctx.fillStyle = col; ctx.beginPath(); ctx.arc(-cardW / 2 + 14 + i * 14, -cardH / 2 - barH / 2, 4.2, 0, Math.PI * 2); ctx.fill();
+      });
+      ctx.fillStyle = '#52525b'; ctx.font = `600 10px -apple-system, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('Reference Preview', 0, -cardH / 2 - barH / 2);
+      ctx.save(); rrect(ctx, -cardW / 2 + 2, -cardH / 2, cardW - 4, cardH - 2, 8); ctx.clip();
+      ctx.drawImage(img, -cardW / 2 + 2, -cardH / 2, cardW - 4, cardH - 2); ctx.restore();
+    } else if (style === 'iphone-card') {
+      ctx.fillStyle = '#111318'; rrect(ctx, -cardW / 2 - 6, -cardH / 2 - 8, cardW + 12, cardH + 16, 20); ctx.fill();
+      ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+      ctx.save(); rrect(ctx, -cardW / 2, -cardH / 2, cardW, cardH, 14); ctx.clip();
+      ctx.drawImage(img, -cardW / 2, -cardH / 2, cardW, cardH); ctx.restore();
+      ctx.fillStyle = '#000'; rrect(ctx, -26, -cardH / 2 + 6, 52, 10, 5); ctx.fill();
+    } else if (style === 'polaroid') {
+      ctx.fillStyle = '#faf8f3'; rrect(ctx, -cardW / 2 - 10, -cardH / 2 - 10, cardW + 20, cardH + 40, 6); ctx.fill();
+      ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+      ctx.drawImage(img, -cardW / 2, -cardH / 2, cardW, cardH);
+      ctx.fillStyle = '#3f3f46'; ctx.font = 'italic 600 12px Georgia, serif'; ctx.textAlign = 'center';
+      ctx.fillText('Reference Look', 0, cardH / 2 + 16);
+    } else {
+      ctx.save(); rrect(ctx, -cardW / 2, -cardH / 2, cardW, cardH, 14); ctx.clip();
+      ctx.drawImage(img, -cardW / 2, -cardH / 2, cardW, cardH); ctx.restore();
+      ctx.strokeStyle = 'rgba(255,255,255,0.28)'; ctx.lineWidth = 2; rrect(ctx, -cardW / 2, -cardH / 2, cardW, cardH, 14); ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawOverlay(ctx, ov, w, h, t, brand) {
+    if (t < ov.startSec || t > ov.endSec) return;
+    const local = t - ov.startSec, rem = ov.endSec - t;
+    const isCover = ov.startSec === 0 && (ov.type === 'hook-stat' || ov.type === 'rolling-counter');
+    const eT = isCover ? 1 : Math.min(1, Math.max(0.1, local / 0.3));
+    const xT = Math.min(1, rem / 0.2);
+    const alpha = Math.min(1, 1 - Math.pow(1 - eT, 3), xT);
+    const sc = ov.animation === 'pop-spring' ? 0.8 + 0.2 * (1 + 2.5 * Math.pow(eT - 1, 3) + 1.5 * Math.pow(eT - 1, 2)) : 0.95 + 0.05 * eT;
+    const slide = ov.animation === 'slide-up' ? (1 - eT) * 24 : 0;
+
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+    ctx.translate(w / 2, (ov.positionY || 0.24) * h + slide);
+    ctx.scale(sc, sc);
+
+    if (ov.type === 'hook-stat' || ov.type === 'rolling-counter') {
+      let displayTxt = ov.text;
+      if (ov.type === 'rolling-counter') {
+        const m = ov.text.match(/([^\d]*)([\d,]+)(.*)/);
+        if (m) {
+          const target = parseInt(m[2].replace(/,/g, ''), 10) || 150000;
+          const p = Math.min(1, local / 1.15);
+          const eased = 1 - Math.pow(1 - p, 3);
+          const curVal = local < 0.05 ? target : Math.round(target * eased);
+          displayTxt = `${m[1]}${curVal.toLocaleString()}${m[3]}`;
+        }
+      }
+      if (ov.subtext) {
+        ctx.font = `700 ${Math.round(w * 0.032)}px ${brand.captionFont}`;
+        ctx.fillStyle = 'rgba(255,252,245,0.92)'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = 10;
+        ctx.fillText(ov.subtext.toUpperCase(), 0, -h * 0.055);
+      }
+      ctx.font = `700 ${Math.round(w * 0.142)}px ${brand.titleFont}`;
+      ctx.fillStyle = brand.primaryColor; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.shadowColor = 'rgba(0,0,0,0.55)'; ctx.shadowBlur = 18;
+      ctx.fillText(displayTxt, 0, 0, w * 0.9);
+      const tw = Math.min(w * 0.65, ctx.measureText(displayTxt).width * 0.7);
+      ctx.shadowBlur = 0; ctx.fillStyle = brand.accentColor;
+      rrect(ctx, -tw / 2, h * 0.048, tw, Math.max(3, h * 0.005), 4); ctx.fill();
+    } else if (ov.type === 'notes-checklist') {
+      const items = ov.text.split('|').map(s => s.trim()).filter(Boolean).slice(0, 4);
+      const cw = w * 0.78, rowH = Math.round(h * 0.044), ch = 36 + items.length * rowH + 14;
+      ctx.shadowColor = 'rgba(0,0,0,0.42)'; ctx.shadowBlur = 22; ctx.shadowOffsetY = 8;
+      ctx.fillStyle = '#fcfbf7'; rrect(ctx, -cw / 2, -ch / 2, cw, ch, 14); ctx.fill();
+      ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+      // Apple Notes amber header strip
+      ctx.fillStyle = '#f59e0b'; rrect(ctx, -cw / 2, -ch / 2, cw, 28, 12); ctx.fill();
+      ctx.fillRect(-cw / 2, -ch / 2 + 16, cw, 12);
+      ctx.fillStyle = '#18181b'; ctx.font = `700 ${Math.round(w * 0.032)}px -apple-system, sans-serif`;
+      ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      ctx.fillText(ov.subtext || 'Notes Checklist', -cw / 2 + 14, -ch / 2 + 14);
+
+      items.forEach((line, i) => {
+        const y = -ch / 2 + 44 + i * rowH;
+        const checked = local >= i * 0.48 + 0.15;
+        ctx.beginPath(); ctx.arc(-cw / 2 + 22, y, 8, 0, Math.PI * 2);
+        if (checked) { ctx.fillStyle = '#f59e0b'; ctx.fill(); ctx.fillStyle = '#fff'; ctx.font = '800 10px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('✓', -cw / 2 + 22, y + 1); }
+        else { ctx.strokeStyle = '#a1a1aa'; ctx.lineWidth = 1.6; ctx.stroke(); }
+        ctx.textAlign = 'left'; ctx.fillStyle = checked ? '#18181b' : '#71717a';
+        ctx.font = `600 ${Math.round(w * 0.036)}px -apple-system, sans-serif`;
+        ctx.fillText(line, -cw / 2 + 38, y, cw - 52);
+      });
+    } else if (ov.type === 'stripe-dm') {
+      const cw = w * 0.82, ch = h * 0.105;
+      ctx.shadowColor = 'rgba(0,0,0,0.45)'; ctx.shadowBlur = 22; ctx.shadowOffsetY = 8;
+      ctx.fillStyle = 'rgba(28, 31, 39, 0.94)'; rrect(ctx, -cw / 2, -ch / 2, cw, ch, 16); ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.16)'; ctx.lineWidth = 1.2; ctx.stroke();
+      ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+      ctx.fillStyle = '#10b981'; rrect(ctx, -cw / 2 + 12, -16, 32, 32, 9); ctx.fill();
+      ctx.fillStyle = '#052e16'; ctx.font = '800 16px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('$', -cw / 2 + 28, 1);
+      ctx.textAlign = 'left'; ctx.fillStyle = '#a1a1aa'; ctx.font = `600 ${Math.round(w * 0.026)}px sans-serif`;
+      ctx.fillText(ov.sender || 'Notification · now', -cw / 2 + 54, -15);
+      ctx.fillStyle = '#ffffff'; ctx.font = `700 ${Math.round(w * 0.039)}px sans-serif`;
+      ctx.fillText(ov.text, -cw / 2 + 54, 4, cw - 68);
+      if (ov.subtext) { ctx.fillStyle = '#6ee7b7'; ctx.font = `600 ${Math.round(w * 0.027)}px sans-serif`; ctx.fillText(ov.subtext, -cw / 2 + 54, 22, cw - 68); }
+    } else if (ov.type === 'highlighter-note') {
+      const fs = Math.round(w * 0.078);
+      ctx.font = `900 ${fs}px ${brand.captionFont}`;
+      const tw = Math.min(w * 0.84, ctx.measureText(ov.text).width);
+      const swipe = Math.min(1, local / 0.45);
+      ctx.save(); ctx.rotate(-0.025);
+      ctx.fillStyle = 'rgba(253, 224, 71, 0.9)';
+      rrect(ctx, -tw / 2 - 14, -fs * 0.56, (tw + 28) * swipe, fs * 1.12, 8); ctx.fill();
+      ctx.fillStyle = '#111318'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(ov.text, 0, 2, w * 0.82);
+      // Hand-drawn curved arrow underneath
+      ctx.strokeStyle = '#fde047'; ctx.lineWidth = 3.5; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(-tw * 0.25, fs * 0.82); ctx.quadraticCurveTo(0, fs * 1.15, tw * 0.22, fs * 0.88); ctx.stroke();
+      ctx.restore();
+    } else if (ov.type === 'step-counter') {
+      const label = `STEP ${ov.beatIndex || 1} OF ${ov.totalBeats || 5} · ${ov.text.toUpperCase()}`;
+      ctx.font = `800 ${Math.round(w * 0.032)}px ${brand.captionFont}`;
+      const pw = Math.min(w * 0.86, ctx.measureText(label).width + 32), ph = 34;
+      ctx.fillStyle = 'rgba(15,17,22,0.88)'; rrect(ctx, -pw / 2, -ph / 2, pw, ph, 999); ctx.fill();
+      ctx.strokeStyle = brand.accentColor; ctx.lineWidth = 1.6; ctx.stroke();
+      ctx.fillStyle = '#faf8f5'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(label, 0, 1, pw - 20);
+    } else if (ov.type === 'imessage') {
+      const maxW = w * 0.78, padX = w * 0.05, padY = h * 0.022, fs = Math.round(w * 0.043);
+      ctx.font = `500 ${fs}px -apple-system, BlinkMacSystemFont, sans-serif`;
+      const lines = []; let cur = '';
+      ov.text.split(' ').forEach(wd => { const test = cur ? cur + ' ' + wd : wd; if (ctx.measureText(test).width > maxW - padX * 2 && cur) { lines.push(cur); cur = wd; } else cur = test; });
+      if (cur) lines.push(cur);
+      const lh = fs * 1.32, bw = Math.min(maxW, Math.max(w * 0.44, Math.max(...lines.map(l => ctx.measureText(l).width)) + padX * 2)), bh = lines.length * lh + padY * 2;
+      if (ov.sender) { ctx.font = `600 ${Math.round(w * 0.028)}px -apple-system, sans-serif`; ctx.fillStyle = 'rgba(255,255,255,0.88)'; ctx.textAlign = 'left'; ctx.fillText(ov.sender, -bw / 2 + 8, -bh / 2 - 12); }
+      ctx.shadowColor = 'rgba(0,0,0,0.38)'; ctx.shadowBlur = 20; ctx.shadowOffsetY = 8;
+      ctx.fillStyle = '#0b84fe'; rrect(ctx, -bw / 2, -bh / 2, bw, bh, 22); ctx.fill();
+      ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+      ctx.font = `500 ${fs}px -apple-system, BlinkMacSystemFont, sans-serif`; ctx.fillStyle = '#fff'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      lines.forEach((l, i) => ctx.fillText(l, -bw / 2 + padX, -bh / 2 + padY + lh * (i + 0.5)));
+      ctx.font = `500 ${Math.round(w * 0.026)}px -apple-system, sans-serif`; ctx.fillStyle = 'rgba(255,255,255,0.84)'; ctx.textAlign = 'right';
+      ctx.fillText(ov.subtext || 'Delivered', bw / 2 - 4, bh / 2 + 15);
+    } else if (ov.type === 'callout-card') {
+      const cw = w * 0.8, ch = h * 0.11;
+      ctx.shadowColor = 'rgba(0,0,0,0.45)'; ctx.shadowBlur = 20;
+      ctx.fillStyle = 'rgba(250,249,246,0.96)'; rrect(ctx, -cw / 2, -ch / 2, cw, ch, 15); ctx.fill();
+      ctx.shadowBlur = 0; ctx.fillStyle = brand.accentColor; rrect(ctx, -cw / 2 + 10, -ch / 2 + 12, 6, ch - 24, 3); ctx.fill();
+      ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#18181b'; ctx.font = `700 ${Math.round(w * 0.044)}px ${brand.captionFont}`;
+      ctx.fillText(ov.text, -cw / 2 + 28, ov.subtext ? -10 : 0, cw - 42);
+      if (ov.subtext) { ctx.fillStyle = '#52525b'; ctx.font = `500 ${Math.round(w * 0.03)}px ${brand.captionFont}`; ctx.fillText(ov.subtext, -cw / 2 + 28, 15, cw - 42); }
+    } else if (ov.type === 'lower-third') {
+      const bw = w * 0.82, bh = h * 0.085;
+      ctx.fillStyle = 'rgba(15,17,22,0.88)'; rrect(ctx, -bw / 2, -bh / 2, bw, bh, 12); ctx.fill();
+      ctx.fillStyle = brand.accentColor; rrect(ctx, -bw / 2, -bh / 2, 7, bh, 4); ctx.fill();
+      ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#faf8f5'; ctx.font = `700 ${Math.round(w * 0.042)}px ${brand.captionFont}`;
+      ctx.fillText(ov.text, -bw / 2 + 22, -9, bw - 34);
+      if (ov.subtext) { ctx.fillStyle = '#d4d4d8'; ctx.font = `500 ${Math.round(w * 0.029)}px ${brand.captionFont}`; ctx.fillText(ov.subtext, -bw / 2 + 22, 15, bw - 34); }
+    } else if (ov.type === 'sticker-badge') {
+      ctx.rotate(-0.045);
+      const fs = Math.round(w * 0.045); ctx.font = `800 ${fs}px ${brand.captionFont}`;
+      const pw = Math.min(w * 0.82, ctx.measureText(ov.text).width + 42), ph = fs * 1.9;
+      ctx.fillStyle = brand.accentColor; rrect(ctx, -pw / 2, -ph / 2, pw, ph, 999); ctx.fill();
+      ctx.fillStyle = '#111318'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(ov.text.toUpperCase(), 0, 1);
+    } else if (ov.type === 'text-behind') {
+      ctx.font = `900 ${Math.round(w * 0.16)}px ${brand.captionFont}`;
+      ctx.fillStyle = brand.highlightColor; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.shadowColor = 'rgba(0,0,0,0.38)'; ctx.shadowBlur = 14;
+      ctx.fillText(ov.text.toUpperCase(), 0, h * 0.18, w * 0.94);
+      if (ov.subtext) { ctx.font = `700 ${Math.round(w * 0.035)}px ${brand.captionFont}`; ctx.fillStyle = 'rgba(255,255,255,0.88)'; ctx.fillText(ov.subtext.toUpperCase(), 0, h * 0.27); }
+    }
+    ctx.restore();
+  }
+
+  function autoEmojiForText(txt) {
+    const l = txt.toLowerCase();
+    if (/\$|money|salary|compensation|paid/.test(l)) return '💸';
+    if (/free|\$0/.test(l)) return '🔥';
+    if (/speed|fast/.test(l)) return '⚡';
+    if (/brand|style|reference/.test(l)) return '🎨';
+    if (/storyboard|draft|export/.test(l)) return '🎬';
+    return '✨';
+  }
+
+  function drawCaptions(ctx, w, h, t, brand) {
+    const seg = state.captions.find(c => t >= c.startSec && t <= c.endSec);
+    if (!seg || !seg.words.length) return;
+    const active = Math.max(0, seg.words.findIndex(wd => t >= wd.startSec && t <= wd.endSec));
+    const win = brand.captionStyle === 'minimal-clean' || brand.captionStyle === 'typewriter-notes' ? 5 : 3;
+    const chunk = seg.words.slice(Math.floor(active / win) * win, (Math.floor(active / win) + 1) * win);
+
+    const posY = h * state.captionsCfg.offsetY;
+    let fs = Math.round((brand.captionStyle === 'hormozi-emoji' ? w * 0.07 : brand.captionStyle === 'editorial-serif' ? w * 0.056 : brand.captionStyle === 'typewriter-notes' ? w * 0.045 : w * 0.062) * state.captionsCfg.sizeScale);
+    const ff = brand.captionStyle === 'editorial-serif' ? brand.titleFont : brand.captionStyle === 'typewriter-notes' ? 'ui-monospace, Menlo, monospace' : brand.captionFont;
+    const gap = Math.round(w * 0.036);
+
+    ctx.save(); ctx.textBaseline = 'middle'; ctx.font = `900 ${fs}px ${ff}`;
+    const formatW = s => state.captionsCfg.uppercase || brand.captionStyle === 'hormozi-emoji' ? s.toUpperCase() : s;
+    let items = chunk.map((wd, idx) => ({ wd, txt: formatW(wd.word), w: ctx.measureText(formatW(wd.word)).width, on: t >= wd.startSec && t <= wd.endSec, idx }));
+    let tot = items.reduce((a, b) => a + b.w, 0) + gap * Math.max(0, items.length - 1);
+    if (tot > w * 0.86) {
+      fs = Math.max(15, Math.round(fs * ((w * 0.86) / tot)));
+      ctx.font = `900 ${fs}px ${ff}`;
+      items = chunk.map((wd, idx) => ({ wd, txt: formatW(wd.word), w: ctx.measureText(formatW(wd.word)).width, on: t >= wd.startSec && t <= wd.endSec, idx }));
+      tot = items.reduce((a, b) => a + b.w, 0) + gap * Math.max(0, items.length - 1);
+    }
+
+    if (brand.captionStyle === 'hormozi-emoji') {
+      ctx.font = `${Math.round(fs * 1.1)}px sans-serif`; ctx.textAlign = 'center';
+      ctx.fillText(autoEmojiForText(seg.text), w / 2, posY - fs * 1.25);
+    }
+    if (brand.captionStyle === 'editorial-serif' || brand.captionStyle === 'typewriter-notes') {
+      ctx.fillStyle = brand.captionStyle === 'typewriter-notes' ? 'rgba(250,249,246,0.93)' : 'rgba(20,18,16,0.58)';
+      rrect(ctx, (w - tot) / 2 - 16, posY - fs * 0.82, tot + 32, fs * 1.64, 10); ctx.fill();
+    }
+
+    let cx = (w - tot) / 2;
+    const hormoziColors = ['#4ade80', '#fde047', '#38bdf8'];
+    for (const it of items) {
+      if (brand.captionStyle === 'typewriter-notes' && t < it.wd.startSec) { cx += it.w + gap; continue; }
+      ctx.save(); ctx.translate(cx + it.w / 2, posY);
+      if (it.on && (brand.captionStyle === 'reel-pop' || brand.captionStyle === 'hormozi-emoji')) {
+        const p = Math.min(1, (t - it.wd.startSec) / Math.max(0.08, it.wd.endSec - it.wd.startSec));
+        ctx.scale(1 + 0.12 * Math.sin(p * Math.PI), 1 + 0.12 * Math.sin(p * Math.PI));
+        if (brand.captionStyle === 'hormozi-emoji') ctx.rotate(it.idx % 2 ? 0.04 : -0.04);
+      }
+      if (it.on && brand.captionStyle === 'karaoke-bar') {
+        ctx.fillStyle = brand.accentColor; rrect(ctx, -it.w / 2 - 7, -fs * 0.65, it.w + 14, fs * 1.3, 8); ctx.fill();
+      }
+      ctx.font = `900 ${fs}px ${ff}`; ctx.textAlign = 'center';
+      if (brand.captionStyle !== 'typewriter-notes' && brand.captionStyle !== 'karaoke-bar') {
+        ctx.lineWidth = Math.max(3, fs * 0.18); ctx.strokeStyle = 'rgba(0,0,0,0.88)'; ctx.lineJoin = 'round';
+        ctx.strokeText(it.txt, 0, 0);
+      }
+      ctx.shadowColor = brand.captionStyle === 'typewriter-notes' ? 'transparent' : 'rgba(0,0,0,0.68)';
+      ctx.shadowBlur = 10;
+      ctx.fillStyle = brand.captionStyle === 'typewriter-notes' ? '#18181b'
+        : (it.on && brand.captionStyle === 'karaoke-bar') ? '#111318'
+        : (it.on && brand.captionStyle === 'hormozi-emoji') ? hormoziColors[it.idx % hormoziColors.length]
+        : (it.on || it.wd.emphasis) ? (brand.captionStyle === 'minimal-clean' ? '#fff' : brand.highlightColor)
+        : brand.primaryColor;
+      ctx.fillText(it.txt, 0, 0);
+      ctx.restore();
+      cx += it.w + gap;
+    }
+    ctx.restore();
+  }
+
+  /* =========================================================================
+   * 6. MEDIA INGESTION & IN-BROWSER EXPORT (WITH 3-CHANNEL AUDIO MIX)
+   * ========================================================================= */
+  async function ingestFiles(fileList, folder) {
+    const files = Array.from(fileList || []);
+    for (const file of files) {
+      const url = URL.createObjectURL(file);
+      const mime = file.type || (/\.(mp3|wav|m4a|ogg)$/i.test(file.name) ? 'audio/mpeg' : /\.(mp4|mov|webm)$/i.test(file.name) ? 'video/mp4' : 'image/png');
+      if (mime.startsWith('audio/')) {
+        state.audio.customMusicUrl = url;
+        state.audio.customMusicName = file.name;
+        flashToast(`Loaded custom music track: ${file.name}`);
+        renderAll(); continue;
+      }
+      const id = 'm_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+      let dur = 4, w = 1080, h = 1920, thumb = url, cols = ['#f59e0b', '#faf8f5', '#18181b'];
+      if (mime.startsWith('video/')) {
+        const meta = await new Promise(res => {
+          const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.src = url;
+          v.onerror = () => res({ dur: 10, w: 1080, h: 1920, thumb: '', cols });
+          v.onloadeddata = () => { v.currentTime = Math.min(0.5, (v.duration || 2) * 0.15); };
+          v.onseeked = () => {
+            const c = document.createElement('canvas'); c.width = 220;
+            c.height = Math.max(120, Math.round(220 / ((v.videoWidth || 9) / (v.videoHeight || 16))));
+            c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+            res({ dur: Number((v.duration || 10).toFixed(2)), w: v.videoWidth || 1080, h: v.videoHeight || 1920, thumb: c.toDataURL('image/jpeg', 0.8), cols });
+          };
+        });
+        dur = meta.dur; w = meta.w; h = meta.h; thumb = meta.thumb;
+      }
+      const item = { id, name: file.name, folder, mimeType: mime, sizeBytes: file.size, durationSec: dur, width: w, height: h, thumbnailUrl: thumb, objectUrl: url, dominantColors: cols, waveform: Array.from({ length: 64 }, (_, i) => Number((0.25 + Math.abs(Math.sin(i * 0.42)) * 0.6).toFixed(2))), silentRanges: [] };
+      state.media.unshift(item);
+      if (folder === 'raw' && mime.startsWith('video/') && state.clips.length === 0) loadRawClip(item);
+    }
+    flashToast(`Added ${files.length} file(s) locally`); renderAll();
+  }
+
+  function loadRawClip(item) {
+    pushUndo('Load ' + item.name);
+    state.clips = [{ id: 'clip_' + Date.now(), mediaId: item.id, mediaName: item.name, trimStartSec: 0, trimEndSec: item.durationSec, timelineStartSec: 0, label: item.name }];
+    const d = Math.max(4, item.durationSec), s = d / 4;
+    state.beats = [
+      { id: 'b1_' + Date.now(), index: 1, startSec: 0, endSec: Number(s.toFixed(1)), label: 'Beat 1 · Cover Hook', visualNote: 'Rolling cover hook.', animationNote: 'Rolling counter.', zoomNote: '1.00x', overlayType: 'rolling-counter', overlayText: '$150,000', overlaySubtext: state.brand.name.toUpperCase(), overlayAnimation: 'fade-block', behindSubject: false, zoomScale: 1.0, transition: 'none', brollMediaId: '', brollStyle: 'macos-window', changeRequest: '', status: 'pending' },
+      { id: 'b2_' + Date.now(), index: 2, startSec: Number(s.toFixed(1)), endSec: Number((s * 2).toFixed(1)), label: 'Beat 2 · Emphasis Punch-In', visualNote: 'Notes checklist.', animationNote: 'Whip-pan + checkmarks.', zoomNote: '1.15x', overlayType: 'notes-checklist', overlayText: 'Step 1|Step 2|Step 3', overlaySubtext: 'Checklist', overlayAnimation: 'pop-spring', behindSubject: false, zoomScale: 1.15, transition: 'whip-pan', brollMediaId: '', brollStyle: 'macos-window', changeRequest: '', status: 'pending' },
+      { id: 'b3_' + Date.now(), index: 3, startSec: Number((s * 2).toFixed(1)), endSec: Number((s * 3).toFixed(1)), label: 'Beat 3 · Depth Cutout', visualNote: 'Bold text behind speaker.', animationNote: 'Light-leak flash.', zoomNote: '1.08x', overlayType: 'text-behind', overlayText: 'NEXT LEVEL', overlaySubtext: 'DEPTH LAYER', overlayAnimation: 'slide-up', behindSubject: true, zoomScale: 1.08, transition: 'light-leak', brollMediaId: '', brollStyle: 'macos-window', changeRequest: '', status: 'pending' },
+      { id: 'b4_' + Date.now(), index: 4, startSec: Number((s * 3).toFixed(1)), endSec: Number(d.toFixed(1)), label: 'Beat 4 · Outro CTA', visualNote: 'Highlighter CTA.', animationNote: 'Dissolve.', zoomNote: '1.00x', overlayType: 'highlighter-note', overlayText: 'SAVE THIS', overlaySubtext: 'Edited free', overlayAnimation: 'slide-up', behindSubject: false, zoomScale: 1.0, transition: 'dissolve', brollMediaId: '', brollStyle: 'clean-card', changeRequest: '', status: 'pending' },
+    ];
+    syncFromBeats();
+    state.drafts = [{ id: 'd1_' + Date.now(), version: 1, beats: structuredClone(state.beats) }];
+    state.activeDraftId = state.drafts[0].id; state.timeSec = 0; state.tab = 'storyboard';
+    renderAll();
+  }
+
+  async function renderToExportsFolder() {
+    if (state.exporting) return;
+    state.playing = false; AudioEngine.stopMusic();
+    state.exporting = true; state.exportPct = 2; state.exportStatus = 'Starting native browser encoder...';
+    let aborted = false; state.exportAbort = () => { aborted = true; }; renderMain();
+    try {
+      const dur = totalDuration(), { w, h } = getRes(state.aspectRatio, true);
+      const canvas = document.createElement('canvas'); canvas.width = w; canvas.height = h;
+      const ctx = canvas.getContext('2d');
+      const clip0 = state.clips[0], med = clip0 ? state.media.find(m => m.id === clip0.mediaId) : null;
+      const useSample = !med || Boolean(med.isSyntheticSample) || !med.objectUrl;
+      let vEl = null;
+      if (!useSample && med?.objectUrl) {
+        vEl = document.createElement('video'); vEl.src = med.objectUrl; vEl.playsInline = true;
+        await new Promise(r => { vEl.onloadeddata = r; vEl.onerror = r; setTimeout(r, 1200); });
+        AudioEngine.connectElement(vEl, 'voice');
+      }
+      const voEl = document.getElementById('voiceover-el');
+      if (state.audio.voUrl && voEl) { voEl.src = state.audio.voUrl; AudioEngine.connectElement(voEl, 'vo'); voEl.currentTime = 0; voEl.play().catch(() => {}); }
+
+      const cands = [
+        { mime: 'video/mp4;codecs=avc1.42E01E,mp4a.40.2', ext: 'mp4', lbl: 'MP4 (H.264)' },
+        { mime: 'video/mp4', ext: 'mp4', lbl: 'MP4 (Native)' },
+        { mime: 'video/webm;codecs=vp9,opus', ext: 'webm', lbl: 'WebM (VP9)' },
+        { mime: 'video/webm', ext: 'webm', lbl: 'WebM' },
+      ];
+      const ch = cands.find(c => typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(c.mime)) || cands[3];
+      const stream = new MediaStream();
+      canvas.captureStream(30).getVideoTracks().forEach(t => stream.addTrack(t));
+      const aStr = AudioEngine.exportStream(); if (aStr) aStr.getAudioTracks().forEach(t => stream.addTrack(t));
+      const rec = new MediaRecorder(stream, { mimeType: ch.mime, videoBitsPerSecond: 4400000 });
+      const chunks = []; rec.ondataavailable = e => { if (e.data?.size) chunks.push(e.data); };
+      const doneBlob = new Promise((res, rej) => {
+        rec.onstop = () => { AudioEngine.stopMusic(); if (vEl) vEl.pause(); if (voEl) voEl.pause(); res(new Blob(chunks, { type: ch.mime })); };
+        rec.onerror = () => rej(new Error('Encoder error'));
+      });
+      AudioEngine.resetSfx(); AudioEngine.startMusic(); rec.start(200);
+      const t0 = performance.now();
+      await new Promise((res, rej) => {
+        const tick = () => {
+          if (aborted) { rec.stop(); rej(new Error('Render cancelled')); return; }
+          const el = (performance.now() - t0) / 1000;
+          if (el >= dur) { rec.stop(); res(); return; }
+          if (vEl && state.clips.length) {
+            const ac = state.clips.find(c => el >= c.timelineStartSec && el <= c.timelineStartSec + (c.trimEndSec - c.trimStartSec)) || state.clips[0];
+            if (vEl.paused) vEl.play().catch(() => {});
+            const vt = ac.trimStartSec + Math.max(0, el - ac.timelineStartSec);
+            if (Math.abs(vEl.currentTime - vt) > 0.3) vEl.currentTime = vt;
+          }
+          AudioEngine.updateAutoDuck(el, dur);
+          AudioEngine.syncSfx(el);
+          renderFrame(ctx, w, h, el, vEl, useSample);
+          const pct = Math.min(96, Math.round((el / dur) * 96));
+          if (pct !== state.exportPct) {
+            state.exportPct = pct; state.exportStatus = `Rendering ${el.toFixed(1)}s / ${dur.toFixed(1)}s...`;
+            const f = document.getElementById('exp-fill'), tx = document.getElementById('exp-txt'), n = document.getElementById('exp-pct');
+            if (f) f.style.width = pct + '%'; if (tx) tx.textContent = state.exportStatus; if (n) n.textContent = pct + '%';
+          }
+          requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      });
+      const blob = await doneBlob;
+      const slug = state.projectName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'reelcraft-export';
+      state.exports.unshift({ id: 'exp_' + Date.now(), name: `${slug}-${state.aspectRatio.replace(':','x')}.${ch.ext}`, sizeBytes: blob.size, durationSec: dur, resLabel: `${w}×${h} · ${ch.lbl}`, objectUrl: URL.createObjectURL(blob) });
+      state.exportPct = 100; state.exportStatus = 'Saved to /exports — preview before downloading!';
+      flashToast('Render saved to /exports!');
+    } catch (e) { state.exportStatus = e?.message || 'Stopped'; }
+    finally { state.exporting = false; state.exportAbort = null; renderAll(); }
+  }
+
+  /* =========================================================================
+   * 7. DIALOG GATE & LIVE STAGE LOOP
+   * ========================================================================= */
+  const dlg = document.getElementById('confirm-dialog');
+  let dlgAction = null;
+  document.getElementById('dlg-x').onclick = () => dlg.close('cancel');
+  dlg.addEventListener('close', () => { const v = dlg.returnValue; dlg.returnValue = ''; if (v === 'confirm' && dlgAction) dlgAction(); dlgAction = null; });
+  function openConfirm({ badge, title, desc, specs, confirmLabel, onConfirm }) {
+    document.getElementById('dlg-badge').textContent = badge;
+    document.getElementById('dlg-title').textContent = title;
+    document.getElementById('dlg-desc').textContent = desc;
+    document.getElementById('dlg-confirm-btn').textContent = confirmLabel;
+    document.getElementById('dlg-specs').innerHTML = specs.map(s => `<div style="display:flex;justify-content:space-between;gap:10px;font-size:12px"><span style="color:var(--dim)">${esc(s[0])}</span><strong style="font-family:var(--mono);text-align:right">${esc(s[1])}</strong></div>`).join('');
+    dlgAction = onConfirm; if (!dlg.open) dlg.showModal();
+  }
+  function promptExportDownload(ex) {
+    openConfirm({
+      badge: 'Check Before Downloading · $0 Local', title: 'Download Video to Your Device?',
+      desc: 'Nothing downloads automatically. Confirm file size and format before saving from /exports.',
+      specs: [['File', ex.name], ['Format', ex.resLabel], ['Duration', ex.durationSec.toFixed(1)+'s'], ['Exact Size', fmtBytes(ex.sizeBytes)], ['Source', '100% Local Browser Memory']],
+      confirmLabel: `Download (${fmtBytes(ex.sizeBytes)})`,
+      onConfirm: () => { const a = document.createElement('a'); a.href = ex.objectUrl; a.download = ex.name; document.body.appendChild(a); a.click(); a.remove(); },
+    });
+  }
+
+  const stageCanvas = document.getElementById('stage-canvas'), stageCtx = stageCanvas.getContext('2d');
+  const srcVideo = document.getElementById('source-video'), scrubber = document.getElementById('scrubber');
+  let rafId = null, lastMs = 0;
+
+  function drawStageNow() {
+    const { w, h } = getRes(state.aspectRatio, false);
+    if (stageCanvas.width !== w || stageCanvas.height !== h) { stageCanvas.width = w; stageCanvas.height = h; }
+    const dur = totalDuration();
+    scrubber.max = dur; scrubber.value = state.timeSec;
+    document.getElementById('stage-tc').textContent = `${fmt(state.timeSec)} / ${fmt(dur)}`;
+    document.getElementById('stage-ratio-pill').textContent = state.aspectRatio;
+    const bp = document.getElementById('stage-bpm-pill');
+    bp.style.display = state.bpmSync && state.audio.musicBed !== 'none' ? 'inline-flex' : 'none';
+    bp.textContent = `${state.audio.bpm} BPM Sync`;
+    document.getElementById('btn-play').textContent = state.playing ? '❚❚' : '▶';
+    document.getElementById('btn-cutout').textContent = `✂ Cutout: ${state.cutoutOn ? 'ON' : 'OFF'}`;
+    document.getElementById('btn-cutout').classList.toggle('active', state.cutoutOn);
+    document.getElementById('btn-mute').textContent = state.muted ? '🔇 Sound: OFF' : '🔊 Sound: ON';
+
+    const clip = state.clips.find(c => state.timeSec >= c.timelineStartSec && state.timeSec <= c.timelineStartSec + (c.trimEndSec - c.trimStartSec)) || state.clips[0];
+    const med = clip ? state.media.find(m => m.id === clip.mediaId) : null;
+    const useSample = !med || Boolean(med.isSyntheticSample) || !med.objectUrl;
+    if (!useSample && med?.objectUrl && srcVideo.src !== med.objectUrl) srcVideo.src = med.objectUrl;
+    srcVideo.muted = state.muted;
+    renderFrame(stageCtx, w, h, state.timeSec, srcVideo, useSample);
+
+    const refs = state.media.filter(m => m.folder === 'reference');
+    const compRef = refs.find(r => r.id === state.compareRefId);
+    const pane = document.getElementById('compare-pane'), btnC = document.getElementById('btn-compare');
+    btnC.disabled = !refs.length; btnC.classList.toggle('active', Boolean(compRef)); btnC.textContent = compRef ? 'Hide Ref' : 'Compare Ref';
+    stageCanvas.classList.toggle('split', Boolean(compRef));
+    if (compRef) {
+      pane.style.display = 'flex';
+      document.getElementById('compare-img').src = compRef.objectUrl || compRef.thumbnailUrl;
+      document.getElementById('compare-select').innerHTML = refs.map(r => `<option value="${esc(r.id)}" ${r.id===compRef.id?'selected':''}>${esc(r.name)}</option>`).join('');
+    } else pane.style.display = 'none';
+  }
+
+  function startPlaybackLoop() {
+    if (rafId) cancelAnimationFrame(rafId);
+    lastMs = performance.now();
+    AudioEngine.startMusic();
+    const voEl = document.getElementById('voiceover-el');
+    if (state.audio.voUrl && voEl) { voEl.src = state.audio.voUrl; AudioEngine.connectElement(voEl, 'vo'); voEl.currentTime = state.timeSec; voEl.play().catch(() => {}); }
+    const tick = now => {
+      if (!state.playing) return;
+      const dt = Math.min(0.1, (now - lastMs) / 1000); lastMs = now;
+      const dur = totalDuration();
+      state.timeSec += dt;
+      if (state.timeSec >= dur) { state.timeSec = 0; AudioEngine.resetSfx(); if (voEl && state.audio.voUrl) { voEl.currentTime = 0; voEl.play().catch(() => {}); } }
+      AudioEngine.updateAutoDuck(state.timeSec, dur);
+      AudioEngine.syncSfx(state.timeSec);
+      drawStageNow();
+      document.querySelectorAll('.playhead').forEach(el => { el.style.left = Math.min(100, (state.timeSec / Math.max(1, dur)) * 100) + '%'; });
+      rafId = requestAnimationFrame(tick);
+    };
+    rafId = requestAnimationFrame(tick);
+  }
+
+  /* =========================================================================
+   * 8. VIEW RENDERERS (6 LIVE-SYNCED TABS INCLUDING DEDICATED FX & AUDIO)
+   * ========================================================================= */
+  function renderAll() {
+    document.getElementById('project-subtitle').textContent = state.projectName;
+    document.querySelectorAll('.tab').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === state.tab)));
+    document.querySelectorAll('.ratio-btn').forEach(b => b.classList.toggle('active', b.dataset.ratio === state.aspectRatio));
+    document.getElementById('btn-undo').disabled = state.undoStack.length === 0;
+    renderMain(); drawStageNow();
+  }
+
+  function renderMain() {
+    const root = document.getElementById('main-view');
+    const refs = state.media.filter(m => m.folder === 'reference');
+    const raws = state.media.filter(m => m.folder === 'raw');
+    const visualMedia = state.media.filter(m => m.folder === 'reference' || m.folder === 'raw');
+    const rawThumb = raws[0]?.thumbnailUrl || refs[0]?.thumbnailUrl || '';
+
+    // TAB 4: DEDICATED FX & AUDIO STUDIO (NEW ALL-IN-ONE CREATOR PACK!)
+    if (state.tab === 'fx') {
+      const f = state.fx, a = state.audio, cc = state.captionsCfg, b = state.brand;
+      root.innerHTML = `
+        ${state.toast ? `<div class="toast" style="margin-left:0;align-self:flex-start">✦ ${esc(state.toast)}</div>` : ''}
+        <!-- 1-Click Vibe Presets -->
+        <section class="card">
+          <div class="card-head">
+            <div><h2 class="card-title">1-Click Creator Vibe Presets</h2><p class="sub">Instantly configures Visual FX, Clip Transitions, Caption Style, and Music Groove together.</p></div>
+          </div>
+          <div class="preset-grid">
+            ${VIBE_PRESETS.map(p => `
+              <button type="button" class="preset-tile ${state.activePreset===p.id?'active':''}" data-preset="${p.id}">
+                <strong style="font-size:13px">${esc(p.name)}</strong>
+                <span style="font-size:11px;color:var(--muted)">${esc(p.desc)}</span>
+              </button>`).join('')}
+          </div>
+        </section>
+
+        <!-- Visual FX & Clip Transitions -->
+        <section class="card">
+          <div class="card-head">
+            <div><h2 class="card-title">Visual FX, Transitions &amp; BPM Sync</h2><p class="sub">Real-time 60fps Canvas shaders &amp; beat-synced transitions (0 MB downloads).</p></div>
+            <button type="button" class="chip ${state.bpmSync?'active':''}" id="btn-bpm-sync">🥁 BPM Beat-Sync: ${state.bpmSync?'ON':'OFF'}</button>
+          </div>
+          <div class="fx-grid" style="margin-bottom:12px">
+            <div class="fx-tile ${f.grain>0?'on':''}"><label class="lbl">35mm Film Grain (${Math.round(f.grain*100)}%)</label><input type="range" min="0" max="1" step="0.05" data-fx="grain" value="${f.grain}" /></div>
+            <div class="fx-tile ${f.halation>0?'on':''}"><label class="lbl">Warm Halation (${Math.round(f.halation*100)}%)</label><input type="range" min="0" max="1" step="0.05" data-fx="halation" value="${f.halation}" /></div>
+            <div class="fx-tile ${f.handheld>0?'on':''}"><label class="lbl">Handheld Drift (${Math.round(f.handheld*100)}%)</label><input type="range" min="0" max="1" step="0.05" data-fx="handheld" value="${f.handheld}" /></div>
+            <div class="fx-tile ${f.glitch>0?'on':''}"><label class="lbl">RGB Glitch (${Math.round(f.glitch*100)}%)</label><input type="range" min="0" max="1" step="0.05" data-fx="glitch" value="${f.glitch}" /></div>
+            <div class="fx-tile ${f.vignette>0?'on':''}"><label class="lbl">Spotlight Vignette (${Math.round(f.vignette*100)}%)</label><input type="range" min="0" max="1" step="0.05" data-fx="vignette" value="${f.vignette}" /></div>
+            <div class="fx-tile ${f.vhs||f.progressBar?'on':''}" style="justify-content:center;gap:7px">
+              <label style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600"><input type="checkbox" data-fxb="vhs" ${f.vhs?'checked':''}/> VHS REC Stamp</label>
+              <label style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600"><input type="checkbox" data-fxb="progressBar" ${f.progressBar?'checked':''}/> Top Progress Bar</label>
+            </div>
+          </div>
+          <div class="grid">
+            <label class="field"><span class="lbl">Apply Transition to All Beats</span>
+              <select class="select" id="sel-all-trans">
+                ${TRANSITIONS.map(tr => `<option value="${tr.id}">${esc(tr.name)}</option>`).join('')}
+              </select>
+            </label>
+            <div class="field" style="justify-content:flex-end">
+              <button type="button" class="btn btn-sm" id="btn-apply-all-trans">Apply to All Beats</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Caption Power-Ups -->
+        <section class="card">
+          <div class="card-head"><div><h2 class="card-title">Caption Power-Ups</h2><p class="sub">Includes Hormozi multi-color + auto-emojis, Typewriter Notes, size &amp; position.</p></div></div>
+          <div class="grid">
+            <label class="field"><span class="lbl">Caption Style</span>
+              <select class="select" id="sel-cap-style">
+                <option value="reel-pop" ${b.captionStyle==='reel-pop'?'selected':''}>Instagram Reel Pop</option>
+                <option value="hormozi-emoji" ${b.captionStyle==='hormozi-emoji'?'selected':''}>Hormozi Multi-Color + Auto-Emoji</option>
+                <option value="editorial-serif" ${b.captionStyle==='editorial-serif'?'selected':''}>Editorial Serif Pill</option>
+                <option value="karaoke-bar" ${b.captionStyle==='karaoke-bar'?'selected':''}>Karaoke Highlight Bar</option>
+                <option value="typewriter-notes" ${b.captionStyle==='typewriter-notes'?'selected':''}>Typewriter / Notes App</option>
+                <option value="minimal-clean" ${b.captionStyle==='minimal-clean'?'selected':''}>Minimal Clean</option>
+              </select>
+            </label>
+            <label class="field"><span class="lbl">Font Size (${Math.round(cc.sizeScale*100)}%)</span><input type="range" min="0.7" max="1.45" step="0.05" id="rng-cap-sz" value="${cc.sizeScale}" /></label>
+            <label class="field"><span class="lbl">Vertical Position (${Math.round(cc.offsetY*100)}%)</span><input type="range" min="0.22" max="0.88" step="0.02" id="rng-cap-y" value="${cc.offsetY}" /></label>
+            <label style="display:flex;align-items:center;gap:7px;font-size:12.5px;font-weight:600;padding-top:14px"><input type="checkbox" id="chk-cap-up" ${cc.uppercase?'checked':''}/> FORCE UPPERCASE</label>
+          </div>
+        </section>
+
+        <!-- 8-Genre Groove Engine + Custom MP3 + 3-Channel Audio Mixer -->
+        <section class="card">
+          <div class="card-head">
+            <div><h2 class="card-title">8-Genre Groove Engine &amp; 3-Channel Audio Mixer</h2><p class="sub">Real drums, bass, Rhodes &amp; plucks (zero copyright) OR import your own MP3/WAV + Mic Voiceover.</p></div>
+            <div>
+              <input type="file" id="in-music-up" accept="audio/*" style="display:none" />
+              <button type="button" class="btn btn-sm" id="btn-music-up">🎵 Import MP3/WAV</button>
+            </div>
+          </div>
+          <div class="grid" style="margin-bottom:12px">
+            <label class="field"><span class="lbl">Built-In Groove Genre</span>
+              <select class="select" id="sel-genre">
+                ${MUSIC_GENRES.map(g => `<option value="${g.id}" ${a.musicBed===g.id?'selected':''}>${esc(g.name)}</option>`).join('')}
+              </select>
+            </label>
+            <label class="field"><span class="lbl">Tempo (${a.bpm} BPM)</span><input type="range" id="rng-bpm" min="68" max="140" step="2" value="${a.bpm}" /></label>
+            <label class="field"><span class="lbl">Voice DSP Preset</span>
+              <select class="select" id="sel-vpreset">
+                <option value="podcast-warm" ${a.voicePreset==='podcast-warm'?'selected':''}>Podcast Warm</option>
+                <option value="studio-crisp" ${a.voicePreset==='studio-crisp'?'selected':''}>Studio Crisp</option>
+                <option value="lofi-radio" ${a.voicePreset==='lofi-radio'?'selected':''}>Lo-Fi Radio</option>
+                <option value="off" ${a.voicePreset==='off'?'selected':''}>Raw (Off)</option>
+              </select>
+            </label>
+            <label style="display:flex;align-items:center;gap:7px;font-size:12px;font-weight:600;padding-top:14px"><input type="checkbox" id="chk-vinyl" ${a.vinylCrackle?'checked':''}/> Vinyl Crackle Warmth</label>
+          </div>
+          ${a.customMusicUrl ? `<div class="pill pill-ok" style="margin-bottom:10px">🎵 Custom Track Active: ${esc(a.customMusicName)} <button type="button" id="btn-clear-cm" style="background:none;border:0;color:inherit;font-weight:800">✕</button></div>` : ''}
+          <div class="grid" style="background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:11px;margin-bottom:12px">
+            <label class="field"><span class="lbl">Ch 1: Clip Voice (${Math.round(a.voiceVolume*100)}%)</span><input type="range" data-aud="voiceVolume" min="0" max="1.2" step="0.05" value="${a.voiceVolume}" /></label>
+            <label class="field"><span class="lbl">Ch 2: Voiceover (${Math.round(a.voVolume*100)}%)</span><input type="range" data-aud="voVolume" min="0" max="1.2" step="0.05" value="${a.voVolume}" /></label>
+            <label class="field"><span class="lbl">Ch 3: Music (${Math.round(a.musicVolume*100)}%)</span><input type="range" data-aud="musicVolume" min="0" max="1" step="0.05" value="${a.musicVolume}" /></label>
+            <label class="field"><span class="lbl">Auto-Duck Under Speech (${Math.round(a.autoDucking*100)}%)</span><input type="range" data-aud="autoDucking" min="0" max="1" step="0.05" value="${a.autoDucking}" /></label>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+            <button type="button" class="btn ${a.isRecordingVo?'btn-danger':'btn-primary'} btn-sm" id="btn-rec-vo">${a.isRecordingVo ? '⏹ Stop Mic Recording' : '🎙 Record Voiceover (Free Mic)'}</button>
+            ${a.voUrl ? `<span class="pill pill-ok">✓ Voiceover Ready (${a.voDurationSec}s)</span><button type="button" class="btn btn-danger btn-sm" id="btn-clear-vo">Clear VO</button>` : `<span class="sub">Recorded locally in memory — mixes into preview &amp; export.</span>`}
+          </div>
+        </section>
+
+        <!-- 12-Pad Creator SFX Soundboard -->
+        <section class="card">
+          <div class="card-head">
+            <div><h2 class="card-title">12-Pad Creator SFX Soundboard</h2><p class="sub">${state.sfxDropMode ? 'TAP A PAD to audition AND drop it at the current playhead (' + fmt(state.timeSec) + ')!' : 'Tap any pad to audition. Toggle Drop Mode to stamp SFX onto your timeline.'}</p></div>
+            <button type="button" class="chip ${state.sfxDropMode?'active':''}" id="btn-sfx-drop">${state.sfxDropMode ? '📌 Drop at Playhead: ON' : '📌 Drop on Timeline'}</button>
+          </div>
+          <div class="sfx-grid">
+            ${SFX_CATALOG.map(s => `<button type="button" class="sfx-pad" data-sfxpad="${s.id}"><span style="font-size:17px">${s.icon}</span><span>${esc(s.label)}</span></button>`).join('')}
+          </div>
+        </section>`;
+
+      root.querySelectorAll('[data-preset]').forEach(btn => btn.onclick = () => {
+        pushUndo('Preset ' + btn.dataset.preset);
+        const p = VIBE_PRESETS.find(x => x.id === btn.dataset.preset);
+        if (p) { state.activePreset = p.id; p.apply(); syncFromBeats(); if (state.playing) AudioEngine.startMusic(); flashToast(`Applied "${p.name}" preset!`); renderAll(); }
+      });
+      document.getElementById('btn-bpm-sync').onclick = () => { state.bpmSync = !state.bpmSync; renderAll(); };
+      root.querySelectorAll('[data-fx]').forEach(r => r.oninput = () => { state.fx[r.dataset.fx] = parseFloat(r.value); drawStageNow(); r.previousElementSibling.textContent = r.previousElementSibling.textContent.replace(/\(\d+%\)/, `(${Math.round(r.value*100)}%)`); });
+      root.querySelectorAll('[data-fxb]').forEach(c => c.onchange = () => { state.fx[c.dataset.fxb] = c.checked; drawStageNow(); });
+      document.getElementById('btn-apply-all-trans').onclick = () => {
+        const val = document.getElementById('sel-all-trans').value;
+        pushUndo('Transitions ' + val);
+        state.beats.forEach((bt, i) => { bt.transition = i === 0 ? 'none' : val; });
+        syncFromBeats(); flashToast(`Applied "${val}" transition to all cuts!`); renderAll();
+      };
+      document.getElementById('sel-cap-style').onchange = e => { state.brand.captionStyle = e.target.value; drawStageNow(); };
+      document.getElementById('rng-cap-sz').oninput = e => { state.captionsCfg.sizeScale = parseFloat(e.target.value); drawStageNow(); };
+      document.getElementById('rng-cap-y').oninput = e => { state.captionsCfg.offsetY = parseFloat(e.target.value); drawStageNow(); };
+      document.getElementById('chk-cap-up').onchange = e => { state.captionsCfg.uppercase = e.target.checked; drawStageNow(); };
+      document.getElementById('btn-music-up').onclick = () => document.getElementById('in-music-up').click();
+      document.getElementById('in-music-up').onchange = e => ingestFiles(e.target.files, 'raw');
+      const clrCm = document.getElementById('btn-clear-cm');
+      if (clrCm) clrCm.onclick = () => { state.audio.customMusicUrl = null; state.audio.customMusicName = ''; if (state.playing) AudioEngine.startMusic(); renderAll(); };
+      document.getElementById('sel-genre').onchange = e => {
+        state.audio.musicBed = e.target.value;
+        const g = MUSIC_GENRES.find(x => x.id === e.target.value);
+        if (g) state.audio.bpm = g.bpm;
+        if (state.playing) AudioEngine.startMusic();
+        renderAll();
+      };
+      document.getElementById('rng-bpm').oninput = e => { state.audio.bpm = parseInt(e.target.value, 10); if (state.playing) AudioEngine.startMusic(); drawStageNow(); };
+      document.getElementById('sel-vpreset').onchange = e => { state.audio.voicePreset = e.target.value; AudioEngine.applyMixer(); };
+      document.getElementById('chk-vinyl').onchange = e => { state.audio.vinylCrackle = e.target.checked; };
+      root.querySelectorAll('[data-aud]').forEach(r => r.oninput = () => { state.audio[r.dataset.aud] = parseFloat(r.value); AudioEngine.applyMixer(); AudioEngine.updateAutoDuck(state.timeSec, totalDuration()); });
+      document.getElementById('btn-rec-vo').onclick = () => AudioEngine.toggleVoiceoverRecord();
+      const clrVo = document.getElementById('btn-clear-vo');
+      if (clrVo) clrVo.onclick = () => { state.audio.voUrl = null; state.audio.voDurationSec = 0; renderMain(); };
+      document.getElementById('btn-sfx-drop').onclick = () => { state.sfxDropMode = !state.sfxDropMode; renderMain(); };
+      root.querySelectorAll('[data-sfxpad]').forEach(pad => pad.onclick = () => {
+        const k = pad.dataset.sfxpad; AudioEngine.playSfx(k, 0.8);
+        if (state.sfxDropMode) {
+          state.sfx.push({ id: 'csfx_' + Date.now(), timeSec: Number(state.timeSec.toFixed(2)), kind: k, volume: 0.78, label: k, custom: true });
+          flashToast(`Dropped "${k}" SFX at ${fmt(state.timeSec)}!`);
+        }
+      });
+      return;
+    }
+
+    // TAB 1: BRAND SHEET
+    if (state.tab === 'brand') {
+      const b = state.brand;
+      root.innerHTML = `
+        <section class="card">
+          <div class="card-head">
+            <div><h2 class="card-title">Teach It Your Style · Reference Reels</h2><p class="sub">Add 3–5 reels or frames to /reference. ReelCraft studies colors, captions, and pacing locally.</p></div>
+            <div class="actions">
+              <input type="file" id="in-ref-up" accept="video/*,image/*" multiple style="display:none" />
+              <button type="button" class="btn btn-sm" id="btn-ref-up">+ Add References</button>
+              <button type="button" class="btn btn-primary btn-sm" id="btn-extract" ${refs.length?'':'disabled'}>✦ Study References → Brand Sheet</button>
+            </div>
+          </div>
+          ${refs.length ? `<div class="ref-grid">${refs.map(r => `<div class="ref-card"><img src="${r.thumbnailUrl||r.objectUrl}" alt="${esc(r.name)}" /><div class="ref-meta"><div style="font-size:11.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(r.name)}</div><div class="swatches">${(r.dominantColors||[]).slice(0,4).map(c=>`<span class="dot" style="background:${c}"></span>`).join('')}</div><button type="button" class="btn btn-sm" data-cmp="${esc(r.id)}" style="width:100%;font-size:11px;padding:4px">Compare Side-by-Side</button></div></div>`).join('')}</div>` : `<div class="dropzone"><strong>No references yet</strong><p class="sub">Add 3–5 reels or tap Sample Reel.</p></div>`}
+        </section>
+        <section class="card">
+          <div class="card-head"><div><h2 class="card-title">Active Brand Sheet</h2><p class="sub">${esc(b.notes)}</p></div><button type="button" class="btn btn-primary btn-sm" id="btn-go-sb">Review Storyboard →</button></div>
+          <div class="grid">
+            <label class="field"><span class="lbl">Preset Name</span><input class="input" data-b="name" value="${esc(b.name)}" /></label>
+            <label class="field"><span class="lbl">Title Font</span><select class="select" data-b="titleFont"><option value='Georgia, "Times New Roman", serif' ${b.titleFont.includes('Georgia')?'selected':''}>Editorial Serif</option><option value='-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif' ${!b.titleFont.includes('Georgia')&&!b.titleFont.includes('Impact')?'selected':''}>Clean Sans</option><option value='Impact, "Arial Black", sans-serif' ${b.titleFont.includes('Impact')?'selected':''}>Bold Impact</option></select></label>
+            <label class="field"><span class="lbl">Color Grade</span><select class="select" data-b="colorGrade"><option value="warm-editorial" ${b.colorGrade==='warm-editorial'?'selected':''}>Warm Editorial</option><option value="golden-hour" ${b.colorGrade==='golden-hour'?'selected':''}>Golden Hour</option><option value="crisp-contrast" ${b.colorGrade==='crisp-contrast'?'selected':''}>Crisp High Contrast</option><option value="clean-neutral" ${b.colorGrade==='clean-neutral'?'selected':''}>Clean Neutral</option></select></label>
+            <label class="field"><span class="lbl">Brand Accent</span><input type="color" class="input" style="height:36px;padding:3px" data-b="accentColor" value="${esc(b.accentColor)}" /></label>
+            <label class="field"><span class="lbl">Highlight Color</span><input type="color" class="input" style="height:36px;padding:3px" data-b="highlightColor" value="${esc(b.highlightColor)}" /></label>
+          </div>
+        </section>`;
+      document.getElementById('btn-ref-up').onclick = () => document.getElementById('in-ref-up').click();
+      document.getElementById('in-ref-up').onchange = e => ingestFiles(e.target.files, 'reference');
+      document.getElementById('btn-extract').onclick = () => {
+        pushUndo('Extract Brand'); const cols = refs.flatMap(r => r.dominantColors || []);
+        state.brand.accentColor = cols.find(c => c !== '#ffffff' && c !== '#faf8f5' && c !== '#18181b') || '#f59e0b';
+        state.brand.name = `Extracted Style (${refs.length} Refs)`; state.brand.colorGrade = 'golden-hour';
+        syncFromBeats(); flashToast(`Extracted Brand Sheet from ${refs.length} reference(s)!`); renderAll();
+      };
+      document.getElementById('btn-go-sb').onclick = () => { state.tab = 'storyboard'; renderAll(); };
+      root.querySelectorAll('[data-cmp]').forEach(el => el.onclick = () => { state.compareRefId = el.dataset.cmp; drawStageNow(); });
+      root.querySelectorAll('[data-b]').forEach(el => el.oninput = () => { state.brand[el.dataset.b] = el.value; syncFromBeats(); drawStageNow(); });
+      return;
+    }
+
+    // TAB 2: FOLDERS
+    if (state.tab === 'folders') {
+      const list = state.folder === 'raw' ? raws : state.folder === 'reference' ? refs : [];
+      root.innerHTML = `
+        <section class="card">
+          <div class="card-head"><div><h2 class="card-title">Project Media Folders</h2><p class="sub">Store /raw videos, /reference screenshots &amp; reels, and rendered /exports privately on your device.</p></div></div>
+          <div class="folder-bar">
+            <button type="button" class="fpill ${state.folder==='raw'?'active':''}" data-f="raw">📁 Raw (${raws.length})</button>
+            <button type="button" class="fpill ${state.folder==='reference'?'active':''}" data-f="reference">✦ Reference (${refs.length})</button>
+            <button type="button" class="fpill ${state.folder==='exports'?'active':''}" data-f="exports">🎬 Exports (${state.exports.length})</button>
+          </div>
+          ${state.folder !== 'exports' ? `
+            <div class="dropzone">
+              <input type="file" id="in-folder-up" multiple accept="${state.folder==='raw'?'video/*,audio/*,image/*':'video/*,image/*'}" style="display:none" />
+              <div style="font-weight:600;margin-bottom:4px">Add media to /${state.folder} (also accepts MP3/WAV music)</div>
+              <div class="sub" style="margin-bottom:10px">100% private in-browser storage — never uploaded.</div>
+              <button type="button" class="btn btn-primary btn-sm" id="btn-folder-up">+ Choose Files</button>
+            </div>
+            <div class="media-grid">${list.map(m => `
+              <article class="mcard">
+                <div class="mthumb">${m.thumbnailUrl ? `<img src="${m.thumbnailUrl}" alt="${esc(m.name)}" />` : '🎬'}<span class="mbadge">${m.mimeType.startsWith('video/')?m.durationSec.toFixed(1)+'s':'IMG'}</span></div>
+                <div style="padding:9px;display:flex;flex-direction:column;gap:6px">
+                  <div style="font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(m.name)}</div>
+                  <div style="display:flex;gap:5px">
+                    ${state.folder==='raw' ? `<button type="button" class="btn btn-primary btn-sm" style="flex:1" data-load-raw="${esc(m.id)}">Load Timeline</button>` : `<button type="button" class="btn btn-sm" style="flex:1" data-cmp="${esc(m.id)}">Compare</button>`}
+                    <button type="button" class="btn btn-danger btn-sm" data-del="${esc(m.id)}">✕</button>
+                  </div>
+                </div>
+              </article>`).join('')}</div>
+          ` : state.exports.length ? `<div class="media-grid">${state.exports.map(ex => `<article class="mcard"><div class="mthumb" style="height:180px"><video src="${ex.objectUrl}" controls playsinline style="object-fit:contain"></video></div><div style="padding:10px;display:flex;flex-direction:column;gap:6px"><div style="font-size:12px;font-weight:600">${esc(ex.name)}</div><div class="sub">${esc(ex.resLabel)} · ${fmtBytes(ex.sizeBytes)}</div><button type="button" class="btn btn-primary btn-sm" data-dl="${esc(ex.id)}">↓ Check &amp; Download</button></div></article>`).join('')}</div>` : `<div class="dropzone"><strong>No exports yet</strong><p class="sub">Render in Tab 6 to preview here before downloading.</p></div>`}
+        </section>`;
+      root.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { state.folder = b.dataset.f; renderMain(); });
+      const u = document.getElementById('btn-folder-up');
+      if (u) { u.onclick = () => document.getElementById('in-folder-up').click(); document.getElementById('in-folder-up').onchange = e => ingestFiles(e.target.files, state.folder); }
+      root.querySelectorAll('[data-load-raw]').forEach(b => b.onclick = () => { const it = state.media.find(m => m.id === b.dataset.loadRaw); if (it) loadRawClip(it); });
+      root.querySelectorAll('[data-cmp]').forEach(b => b.onclick = () => { state.compareRefId = b.dataset.cmp; drawStageNow(); });
+      root.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { state.media = state.media.filter(m => m.id !== b.dataset.del); renderAll(); });
+      root.querySelectorAll('[data-dl]').forEach(b => b.onclick = () => { const ex = state.exports.find(x => x.id === b.dataset.dl); if (ex) promptExportDownload(ex); });
+      return;
+    }
+
+    // TAB 3: STORYBOARD & DRAFTS (WITH TRANSITION + FLOATING B-ROLL / SPLIT-SCREEN)
+    if (state.tab === 'storyboard') {
+      const approved = state.beats.filter(b => b.status === 'approved').length;
+      const notesCount = state.beats.filter(b => (b.changeRequest || '').trim()).length;
+      const nextVer = state.drafts.reduce((m, d) => Math.max(m, d.version), 0) + 1;
+      root.innerHTML = `
+        <section class="card">
+          <div class="card-head" style="margin-bottom:4px">
+            <div><h2 class="card-title">Approve Your Storyboard</h2><p class="sub">Review Visual, Animation, Transition, Floating B-Roll &amp; Zoom. Send Change Requests for Draft ${nextVer}.</p></div>
+            <div class="actions">
+              <span class="pill ${approved===state.beats.length&&state.beats.length?'pill-ok':'pill-warn'}">${approved}/${state.beats.length} Approved</span>
+              <button type="button" class="btn btn-primary btn-sm" id="btn-next-draft">✦ ${notesCount ? `Send ${notesCount} Note${notesCount>1?'s':''} → Draft ${nextVer}` : `Save Draft ${nextVer}`}</button>
+            </div>
+          </div>
+          <div class="draft-bar">
+            <span style="font-size:11.5px;color:var(--dim)">Drafts:</span>
+            ${state.drafts.map(d => `<button type="button" class="dpill ${d.id===state.activeDraftId?'active':''}" data-draft="${esc(d.id)}">Draft ${d.version}</button>`).join('')}
+            ${state.toast ? `<span class="toast">✦ ${esc(state.toast)}</span>` : ''}
+          </div>
+        </section>
+        <div class="beat-list">${state.beats.map(b => {
+          const atHead = state.timeSec >= b.startSec && state.timeSec <= b.endSec;
+          const ed = state.editingBeatId === b.id;
+          return `
+          <article class="beat-card ${atHead?'at-head':''}">
+            <button type="button" class="beat-thumb" data-seek="${b.startSec + 0.15}">
+              ${rawThumb ? `<img src="${rawThumb}" alt="${esc(b.label)}" />` : ''}
+              <span class="beat-tc">${fmt(b.startSec)}–${fmt(b.endSec)}</span>
+            </button>
+            <div style="min-width:0">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px">
+                <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap">
+                  <strong style="font-size:14px">${esc(b.label)}</strong>
+                  ${b.transition && b.transition !== 'none' ? `<span style="font-size:10px;font-weight:700;padding:2px 6px;border-radius:999px;background:#e0f2fe;color:#075985">⚡ ${esc(b.transition)}</span>` : ''}
+                  ${b.brollMediaId ? `<span style="font-size:10px;font-weight:700;padding:2px 6px;border-radius:999px;background:#fef3c7;color:#92400e">🖼 ${esc(b.brollStyle)}</span>` : ''}
+                </div>
+                <button type="button" class="p-btn-lt" data-edit-b="${esc(b.id)}">${ed ? 'Close Edit' : 'Edit Directly'}</button>
+              </div>
+              <div class="spec-row"><span class="spec-k">Visual</span><span>${esc(b.visualNote)} ${b.overlayType!=='none'&&b.overlayText?`<strong>[${esc(b.overlayType)}: "${esc(b.overlayText)}"]</strong>`:''}</span></div>
+              <div class="spec-row"><span class="spec-k">Animation</span><span>${esc(b.animationNote)}</span></div>
+              <div class="spec-row"><span class="spec-k">Zoom</span><span>${esc(b.zoomNote)}</span></div>
+              ${ed ? `
+                <div style="background:var(--paper-sub);border:1px solid var(--paper-bdr);border-radius:9px;padding:10px;margin:8px 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:8px">
+                  <label><span class="spec-k">Overlay (11 Types)</span><select class="p-select" data-bf="overlayType" data-bid="${esc(b.id)}">${OVERLAY_TYPES.map(o=>`<option value="${o.id}" ${b.overlayType===o.id?'selected':''}>${esc(o.name)}</option>`).join('')}</select></label>
+                  <label><span class="spec-k">Overlay Copy</span><input class="p-input" data-bf="overlayText" data-bid="${esc(b.id)}" value="${esc(b.overlayText)}" /></label>
+                  <label><span class="spec-k">Transition In</span><select class="p-select" data-bf="transition" data-bid="${esc(b.id)}">${TRANSITIONS.map(tr=>`<option value="${tr.id}" ${(b.transition||'none')===tr.id?'selected':''}>${esc(tr.name)}</option>`).join('')}</select></label>
+                  <label><span class="spec-k">B-Roll / Screenshot</span><select class="p-select" data-bf="brollMediaId" data-bid="${esc(b.id)}"><option value="">None</option>${visualMedia.map(m=>`<option value="${esc(m.id)}" ${b.brollMediaId===m.id?'selected':''}>${esc(m.name)}</option>`).join('')}</select></label>
+                  <label><span class="spec-k">B-Roll Frame / Split</span><select class="p-select" data-bf="brollStyle" data-bid="${esc(b.id)}"><option value="macos-window" ${b.brollStyle==='macos-window'?'selected':''}>macOS Window</option><option value="iphone-card" ${b.brollStyle==='iphone-card'?'selected':''}>iPhone Frame</option><option value="polaroid" ${b.brollStyle==='polaroid'?'selected':''}>Polaroid Card</option><option value="clean-card" ${b.brollStyle==='clean-card'?'selected':''}>Clean Shadow Card</option><option value="split-50" ${b.brollStyle==='split-50'?'selected':''}>50/50 Split-Screen</option></select></label>
+                  <label><span class="spec-k">Zoom (${b.zoomScale.toFixed(2)}x)</span><input type="range" min="1" max="1.32" step="0.02" data-bf="zoomScale" data-bid="${esc(b.id)}" value="${b.zoomScale}" /></label>
+                </div>` : ''}
+              <label style="display:block;margin:8px 0">
+                <span class="spec-k" style="display:block;margin-bottom:4px">Change Request (Optional)</span>
+                <textarea rows="2" class="p-ta" data-cr="${esc(b.id)}" placeholder='e.g. "make this look like an iMessage 💬", "rolling counter $250,000", "50/50 split screen", "add light leak"...'>${esc(b.changeRequest)}</textarea>
+              </label>
+              <div style="display:flex;gap:7px;flex-wrap:wrap;align-items:center">
+                <button type="button" class="p-btn-dk ${b.status==='approved'?'ok':''}" data-appr="${esc(b.id)}">${b.status==='approved'?'✓ Approved':'Approve beat'}</button>
+                ${(b.changeRequest||'').trim() ? `<button type="button" class="p-btn-lt" data-apply-draft="1">Apply note → Draft ${nextVer}</button>` : ''}
+                <button type="button" class="p-btn-lt" style="margin-left:auto" data-seek="${b.startSec + 0.15}">Preview beat</button>
+              </div>
+            </div>
+          </article>`;
+        }).join('')}</div>`;
+      document.getElementById('btn-next-draft').onclick = generateNextDraft;
+      root.querySelectorAll('[data-apply-draft]').forEach(el => el.onclick = generateNextDraft);
+      root.querySelectorAll('[data-draft]').forEach(el => el.onclick = () => { const d = state.drafts.find(x => x.id === el.dataset.draft); if (d) { state.activeDraftId = d.id; state.beats = structuredClone(d.beats); syncFromBeats(); renderAll(); } });
+      root.querySelectorAll('[data-seek]').forEach(el => el.onclick = () => { state.playing = false; AudioEngine.stopMusic(); state.timeSec = parseFloat(el.dataset.seek); renderMain(); drawStageNow(); });
+      root.querySelectorAll('[data-edit-b]').forEach(el => el.onclick = () => { state.editingBeatId = state.editingBeatId === el.dataset.editB ? null : el.dataset.editB; renderMain(); });
+      root.querySelectorAll('[data-appr]').forEach(el => el.onclick = () => { const b = state.beats.find(x => x.id === el.dataset.appr); if (b) { b.status = b.status === 'approved' ? 'pending' : 'approved'; renderMain(); } });
+      root.querySelectorAll('[data-cr]').forEach(el => el.oninput = () => { const b = state.beats.find(x => x.id === el.dataset.cr); if (b) b.changeRequest = el.value; });
+      root.querySelectorAll('[data-bf]').forEach(el => el.oninput = () => {
+        const b = state.beats.find(x => x.id === el.dataset.bid); if (!b) return;
+        b[el.dataset.bf] = el.dataset.bf === 'zoomScale' ? parseFloat(el.value) : el.value;
+        if (el.dataset.bf === 'overlayType' && el.value === 'text-behind') b.behindSubject = true;
+        syncFromBeats(); drawStageNow();
+        if (el.tagName === 'SELECT') renderMain();
+      });
+      return;
+    }
+
+    // TAB 5: TIMELINE & COPILOT
+    if (state.tab === 'timeline') {
+      const dur = totalDuration(), phPct = Math.min(100, (state.timeSec / Math.max(1, dur)) * 100);
+      const wf = (state.clips[0] && state.media.find(m => m.id === state.clips[0].mediaId)?.waveform) || [];
+      const quick = ['Remove silences', 'Add 35mm film grain + light leak', 'Rolling counter "$250,000" on beat 1', '50/50 split screen on beat 3', 'Hormozi emoji captions', 'Play upbeat house at 124 BPM'];
+      root.innerHTML = `
+        <section class="card">
+          <div class="card-head">
+            <div><h2 class="card-title">Multi-Track Timeline</h2><p class="sub">Tap any lane to scrub. Synced with Storyboard, FX &amp; Audio.</p></div>
+            <button type="button" class="btn btn-sm" id="btn-trim-sil">✂ Auto-Cut Silences</button>
+          </div>
+          <div class="tracks">
+            <div class="trow"><div class="tlbl">Video+Audio</div><div class="tlane" data-lane="1">${state.clips.map(c=>`<div class="tblock vid" style="left:${(c.timelineStartSec/dur)*100}%;width:${((c.trimEndSec-c.trimStartSec)/dur)*100}%"><div class="wf">${wf.slice(0,44).map(v=>`<span style="height:${Math.max(14,Math.round(v*90))}%"></span>`).join('')}</div><span style="position:relative;z-index:2">${esc(c.label)}</span></div>`).join('')}<div class="playhead" style="left:${phPct}%"></div></div></div>
+            <div class="trow"><div class="tlbl">Overlays (${state.overlays.length})</div><div class="tlane" data-lane="1">${state.overlays.map(o=>`<div class="tblock ov" style="left:${(o.startSec/dur)*100}%;width:${Math.max(5,((o.endSec-o.startSec)/dur)*100)}%">${esc(o.type)}: ${esc(o.text)}</div>`).join('')}<div class="playhead" style="left:${phPct}%"></div></div></div>
+            <div class="trow"><div class="tlbl">Zooms (${state.zooms.length})</div><div class="tlane" data-lane="1">${state.zooms.map(z=>`<div class="tblock zm" style="left:${(z.startSec/dur)*100}%;width:${Math.max(5,((z.endSec-z.startSec)/dur)*100)}%">${z.scale.toFixed(2)}x</div>`).join('')}<div class="playhead" style="left:${phPct}%"></div></div></div>
+            <div class="trow"><div class="tlbl">Captions (${state.captions.length})</div><div class="tlane" data-lane="1">${state.captions.map(c=>`<div class="tblock cp" style="left:${(c.startSec/dur)*100}%;width:${Math.max(5,((c.endSec-c.startSec)/dur)*100)}%">${esc(c.text)}</div>`).join('')}<div class="playhead" style="left:${phPct}%"></div></div></div>
+            <div class="trow"><div class="tlbl">SFX (${state.sfx.length})</div><div class="tlane" data-lane="1" style="height:44px">${state.sfx.map((s,i)=>`<div class="tblock sx" style="left:${(s.timeSec/dur)*100}%;top:${i%2?22:3}px;bottom:auto;height:18px;font-size:9.5px;padding:0 5px;max-width:68px" title="${esc(s.kind)} @ ${s.timeSec.toFixed(1)}s">${esc(s.kind)}</div>`).join('')}<div class="playhead" style="left:${phPct}%"></div></div></div>
+          </div>
+        </section>
+        <section class="card">
+          <div class="folder-bar" style="margin-bottom:10px">
+            <button type="button" class="fpill ${state.subTool==='copilot'?'active':''}" data-sub="copilot">🤖 Local AI Copilot</button>
+            <button type="button" class="fpill ${state.subTool==='captions'?'active':''}" data-sub="captions">CC Edit Captions (${state.captions.length})</button>
+          </div>
+          ${state.subTool === 'copilot' ? `
+            <div class="qchips">${quick.map(q=>`<button type="button" class="qchip" data-qp="${esc(q)}">${esc(q)}</button>`).join('')}</div>
+            <div class="chat-log">${state.chat.map((m, idx)=>`<div class="msg ${m.role}"><div style="font-size:11px;color:var(--dim);font-weight:700;margin-bottom:3px">${m.role==='user'?'You':'ReelCraft Local Copilot'}</div><div>${esc(m.text)}</div>${m.actions?.length?`<ul style="margin:5px 0 4px 16px;padding:0;font-size:12px;color:#fde68a">${m.actions.map(a=>`<li>${esc(a)}</li>`).join('')}</ul>`:''}${m.undoSnap?`<button type="button" class="btn btn-sm" style="margin-top:5px" data-chat-undo="${idx}">↶ Undo this turn</button>`:''}</div>`).join('')}</div>
+            <form id="copilot-form" style="display:flex;gap:7px"><input id="copilot-in" class="input" placeholder='Try "add VHS look", "rolling counter $250k", "50/50 split screen"...' /><button type="submit" class="btn btn-primary btn-sm">Run Edit</button></form>
+          ` : `
+            <div style="display:flex;flex-direction:column;gap:8px">
+              <button type="button" class="btn btn-primary btn-sm" style="align-self:flex-start" id="btn-add-cap">+ Add Caption at Playhead</button>
+              ${state.captions.map(c=>`<div style="display:grid;grid-template-columns:74px minmax(0,1fr) auto;gap:7px;align-items:center"><span class="tc">${c.startSec.toFixed(1)}–${c.endSec.toFixed(1)}s</span><input class="input" data-cap-id="${esc(c.id)}" value="${esc(c.text)}" /><button type="button" class="btn btn-danger btn-sm" data-del-cap="${esc(c.id)}">✕</button></div>`).join('')}
+            </div>`}
+        </section>`;
+      root.querySelectorAll('[data-lane]').forEach(el => el.onclick = e => { const r = el.getBoundingClientRect(); state.playing = false; AudioEngine.stopMusic(); state.timeSec = Number((Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * dur).toFixed(2)); renderMain(); drawStageNow(); });
+      document.getElementById('btn-trim-sil').onclick = () => { const r = trimSilences(); flashToast(r.cuts ? `Trimmed ${r.cuts} silence(s) (−${r.rem}s)` : 'No silences left'); renderAll(); };
+      root.querySelectorAll('[data-sub]').forEach(b => b.onclick = () => { state.subTool = b.dataset.sub; renderMain(); });
+      root.querySelectorAll('[data-qp]').forEach(b => b.onclick = () => runCopilot(b.dataset.qp));
+      const cf = document.getElementById('copilot-form');
+      if (cf) cf.onsubmit = e => { e.preventDefault(); const v = document.getElementById('copilot-in').value.trim(); if (v) runCopilot(v); };
+      root.querySelectorAll('[data-chat-undo]').forEach(b => b.onclick = () => { const s = state.chat[parseInt(b.dataset.chatUndo,10)]?.undoSnap; if (s) { Object.assign(state, { clips:s.clips, beats:s.beats, captions:s.captions, brand:s.brand, fx:s.fx, audio:s.audio, aspectRatio:s.aspectRatio }); syncFromBeats(); renderAll(); } });
+      const ac = document.getElementById('btn-add-cap');
+      if (ac) ac.onclick = () => { const s = state.timeSec, e = Math.min(dur, s + 2.4), t = 'New animated caption'; state.captions.push({ id: 'c_'+Date.now(), startSec: s, endSec: e, text: t, words: buildWords(t, s, e) }); renderAll(); };
+      root.querySelectorAll('[data-cap-id]').forEach(i => i.oninput = () => { const c = state.captions.find(x => x.id === i.dataset.capId); if (c) { c.text = i.value; c.words = buildWords(i.value, c.startSec, c.endSec); drawStageNow(); } });
+      root.querySelectorAll('[data-del-cap]').forEach(b => b.onclick = () => { state.captions = state.captions.filter(c => c.id !== b.dataset.delCap); renderAll(); });
+      return;
+    }
+
+    // TAB 6: EXPORT
+    const { w, h } = getRes(state.aspectRatio, true), latest = state.exports[0];
+    root.innerHTML = `
+      <section class="card">
+        <div class="card-head">
+          <div><h2 class="card-title">Render &amp; Check Before Downloading</h2><p class="sub">Mixes Canvas FX, Transitions, Overlays, Captions, 3-Channel Audio &amp; SFX locally into /exports first.</p></div>
+          <span class="pill pill-ok">✓ Zero Auto-Downloads · $0</span>
+        </div>
+        <div class="grid" style="background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:12px;margin-bottom:14px">
+          <div><div class="lbl">Resolution</div><strong style="font-family:var(--mono)">${w}×${h} (${state.aspectRatio})</strong></div>
+          <div><div class="lbl">Duration</div><strong style="font-family:var(--mono)">${totalDuration().toFixed(1)}s</strong></div>
+          <div><div class="lbl">Music &amp; FX</div><strong>${esc(state.audio.customMusicName || state.audio.musicBed)} · ${state.audio.bpm} BPM</strong></div>
+          <div><div class="lbl">Storyboard</div><strong>${state.beats.filter(b=>b.status==='approved').length}/${state.beats.length} approved</strong></div>
+        </div>
+        ${state.exporting ? `
+          <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:6px"><span id="exp-txt">${esc(state.exportStatus)}</span><strong id="exp-pct" style="font-family:var(--mono)">${state.exportPct}%</strong></div>
+          <div class="prog-track" style="margin-bottom:10px"><div class="prog-fill" id="exp-fill" style="width:${state.exportPct}%"></div></div>
+          <button type="button" class="btn btn-danger btn-sm" id="btn-cancel-exp">Cancel Render</button>
+        ` : `<button type="button" class="btn btn-primary" id="btn-render">🎬 Render to /exports Folder (Preview First)</button>`}
+      </section>
+      ${latest ? `<section class="card"><div class="card-head"><div><h3 class="card-title">Ready in /exports · Preview Before Downloading</h3><p class="sub">${esc(latest.name)} · ${esc(latest.resLabel)} · ${fmtBytes(latest.sizeBytes)}</p></div><button type="button" class="btn btn-primary btn-sm" id="btn-dl-latest">↓ Check &amp; Download</button></div><div style="background:#07080b;border-radius:10px;padding:10px;display:flex;justify-content:center"><video src="${latest.objectUrl}" controls playsinline style="max-width:100%;max-height:340px;border-radius:8px"></video></div></section>` : ''}`;
+    const rB = document.getElementById('btn-render'); if (rB) rB.onclick = renderToExportsFolder;
+    const cB = document.getElementById('btn-cancel-exp'); if (cB) cB.onclick = () => state.exportAbort?.();
+    const dB = document.getElementById('btn-dl-latest'); if (dB && latest) dB.onclick = () => promptExportDownload(latest);
+  }
+
+  /* =========================================================================
+   * 9. GLOBAL CONTROLS & BOOT
+   * ========================================================================= */
+  document.querySelectorAll('.tab').forEach(b => b.onclick = () => { state.tab = b.dataset.tab; renderAll(); });
+  document.querySelectorAll('.ratio-btn').forEach(b => b.onclick = () => { pushUndo('Ratio ' + b.dataset.ratio); state.aspectRatio = b.dataset.ratio; renderAll(); });
+  document.getElementById('btn-undo').onclick = doUndo;
+  document.getElementById('btn-sample').onclick = loadSampleProject;
+  document.getElementById('btn-new').onclick = newBlankProject;
+  document.getElementById('btn-play').onclick = () => {
+    state.playing = !state.playing;
+    if (state.playing) startPlaybackLoop();
+    else { AudioEngine.stopMusic(); const vo = document.getElementById('voiceover-el'); if (vo) vo.pause(); }
+    drawStageNow();
+  };
+  document.getElementById('btn-rewind').onclick = () => { state.timeSec = 0; AudioEngine.resetSfx(); renderMain(); drawStageNow(); };
+  scrubber.oninput = () => { state.playing = false; AudioEngine.stopMusic(); state.timeSec = parseFloat(scrubber.value); AudioEngine.resetSfx(); drawStageNow(); };
+  document.getElementById('btn-cutout').onclick = () => { state.cutoutOn = !state.cutoutOn; drawStageNow(); };
+  document.getElementById('btn-mute').onclick = () => { state.muted = !state.muted; AudioEngine.applyMixer(); if (state.muted) AudioEngine.stopMusic(); else if (state.playing) AudioEngine.startMusic(); drawStageNow(); };
+  document.getElementById('btn-compare').onclick = () => { const refs = state.media.filter(m => m.folder === 'reference'); state.compareRefId = state.compareRefId ? null : (refs[0]?.id || null); drawStageNow(); };
+  document.getElementById('compare-select').onchange = e => { state.compareRefId = e.target.value; drawStageNow(); };
+  document.getElementById('btn-privacy').onclick = () => openConfirm({
+    badge: 'Verified $0.00 · Zero Account Access', title: 'Privacy, Zero-Billing & Download Safety',
+    desc: 'ReelCraft Studio All-in-One Creator Pack runs 100% locally inside this self-contained HTML app. Zero servers, zero Google Cloud/Firebase access, zero API keys, and zero auto-downloads.',
+    specs: [
+      ['Google / Cloud Account Access', 'NONE (Disconnected)'],
+      ['Billing / API Keys', 'NONE ($0.00 Guaranteed)'],
+      ['FX, Transitions, 8 Genres, 12 SFX', '100% Built-In Web Audio + Canvas2D'],
+      ['Auto-Downloads', 'BLOCKED (Always confirms first)'],
+    ],
+    confirmLabel: 'Got it', onConfirm: () => {},
+  });
+
+  loadSampleProject();
+})();
+</script>
+</body>
+</html>
