@@ -267,7 +267,10 @@
           <span>ReelCraft Studio</span>
           <button type="button" class="shield-btn" id="btn-privacy">✓ $0 Local · Zero Account</button>
         </div>
-        <div id="project-subtitle" style="font-size:11.5px;color:var(--muted)">Creator Reel · All-in-One Pack</div>
+        <div style="display:flex;align-items:center;gap:6px">
+          <input id="project-name-in" type="text" aria-label="Project name" value="My Reel Project" style="background:transparent;border:1px solid transparent;border-radius:5px;padding:1px 4px;margin-left:-4px;font-size:11.5px;color:var(--muted);max-width:200px" />
+          <span id="save-indicator" style="font-size:10.5px;color:var(--dim)"></span>
+        </div>
       </div>
     </div>
     <div class="actions">
@@ -277,15 +280,16 @@
         <button type="button" class="ratio-btn" data-ratio="1:1">1:1</button>
       </div>
       <button type="button" class="btn btn-sm" id="btn-undo" disabled>↶ Undo</button>
-      <button type="button" class="btn btn-primary btn-sm" id="btn-sample">✦ Sample Reel</button>
-      <button type="button" class="btn btn-sm" id="btn-new">New</button>
+      <button type="button" class="btn btn-primary btn-sm" id="btn-projects">📚 Projects</button>
+      <button type="button" class="btn btn-sm" id="btn-save-now">💾 Save</button>
+      <button type="button" class="btn btn-sm" id="btn-new">+ New</button>
     </div>
   </div>
   <nav class="tablist" role="tablist" aria-label="Studio workflow">
     <button type="button" role="tab" class="tab" data-tab="brand" aria-selected="false"><span class="step-dot">1</span>Brand Sheet</button>
-    <button type="button" role="tab" class="tab" data-tab="folders" aria-selected="false"><span class="step-dot">2</span>Folders</button>
+    <button type="button" role="tab" class="tab" data-tab="folders" aria-selected="true"><span class="step-dot">2</span>Folders</button>
     <button type="button" role="tab" class="tab" data-tab="storyboard" aria-selected="false"><span class="step-dot">3</span>Storyboard</button>
-    <button type="button" role="tab" class="tab" data-tab="fx" aria-selected="true"><span class="step-dot">4</span>FX &amp; Audio</button>
+    <button type="button" role="tab" class="tab" data-tab="fx" aria-selected="false"><span class="step-dot">4</span>FX &amp; Audio</button>
     <button type="button" role="tab" class="tab" data-tab="timeline" aria-selected="false"><span class="step-dot">5</span>Timeline &amp; Copilot</button>
     <button type="button" role="tab" class="tab" data-tab="export" aria-selected="false"><span class="step-dot">6</span>Export</button>
   </nav>
@@ -319,7 +323,7 @@
         <button type="button" class="btn btn-primary btn-sm" id="btn-play" aria-label="Play or pause">▶</button>
         <button type="button" class="btn btn-sm" id="btn-rewind" aria-label="Rewind to start">⏮</button>
         <input type="range" id="scrubber" min="0" max="14.5" step="0.05" value="0" aria-label="Timeline playhead" />
-        <span class="tc" id="stage-tc">0:00.0 / 0:14.5</span>
+        <span class="tc" id="stage-tc">0:00.0 / 0:00.0</span>
       </div>
       <div class="stage-bar">
         <button type="button" class="chip active" id="btn-cutout">✂ Cutout: ON</button>
@@ -344,6 +348,24 @@
       <button type="submit" value="cancel" class="btn" autofocus>Cancel</button>
       <button type="submit" value="confirm" class="btn btn-primary" id="dlg-confirm-btn">Confirm</button>
     </form>
+  </div>
+</dialog>
+
+<dialog id="projects-dialog" class="rc-dialog" aria-labelledby="proj-dlg-title" style="max-width:min(620px,calc(100vw - 24px))">
+  <div style="padding:18px 20px">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:10px">
+      <div>
+        <span class="pill pill-ok" style="margin-bottom:6px">Saved Locally in Browser · $0</span>
+        <h1 id="proj-dlg-title" style="margin:0;font-size:17px;font-weight:700">📚 Saved Edited Projects</h1>
+      </div>
+      <button type="button" class="btn btn-sm" id="proj-dlg-x" aria-label="Close">✕</button>
+    </div>
+    <p class="sub" style="margin-bottom:12px">Your edited projects, raw videos, captions, and Storyboard drafts auto-save privately on this device so you can look back &amp; re-open them anytime.</p>
+    <div style="display:flex;gap:7px;flex-wrap:wrap;margin-bottom:12px">
+      <button type="button" class="btn btn-primary btn-sm" id="btn-proj-save-as">💾 Save Current as New Copy</button>
+      <button type="button" class="btn btn-sm" id="btn-proj-new">+ New Blank Project</button>
+    </div>
+    <div id="projects-list" style="display:flex;flex-direction:column;gap:8px;max-height:360px;overflow-y:auto"></div>
   </div>
 </dialog>
 
@@ -453,25 +475,30 @@
   ];
 
   const state = {
-    tab: 'fx',
+    projectId: 'proj_' + Date.now(),
+    tab: 'folders',
     folder: 'raw',
-    subTool: 'copilot',
+    subTool: 'captions',
     activePreset: 'editorial',
     sfxDropMode: false,
-    projectName: 'Creator Reel · All-in-One Pack',
+    projectName: 'My Reel Project',
     aspectRatio: '9:16',
     cutoutOn: true,
     muted: false,
-    bpmSync: true,
+    bpmSync: false,
     compareRefId: null,
     playing: false,
     timeSec: 0,
     editingBeatId: null,
     toast: null,
+    highlightTargetSec: 45,
+    highlightSummary: '',
+    catchingHighlights: false,
+    savedProjectsList: [],
     media: [],
     exports: [],
     brand: null,
-    fx: { grain: 0.28, halation: 0.22, vhs: false, glitch: 0, handheld: 0.15, vignette: 0.36, progressBar: true },
+    fx: { grain: 0.22, halation: 0.18, vhs: false, glitch: 0, handheld: 0.12, vignette: 0.3, progressBar: true },
     captionsCfg: { sizeScale: 1.0, offsetY: 0.68, uppercase: false },
     clips: [],
     captions: [],
@@ -1047,12 +1074,15 @@
     renderAll();
   }
 
-  function newBlankProject() {
-    state.playing = false; AudioEngine.stopMusic(); state.timeSec = 0;
-    state.projectName = 'New Reel Project'; state.media = []; state.clips = []; state.captions = [];
+  function newBlankProject(silent = false) {
+    state.playing = false; AudioEngine.stopMusic(); srcVideo.pause();
+    state.projectId = 'proj_' + Date.now();
+    state.timeSec = 0; state.projectName = 'My Reel Project';
+    state.media = []; state.clips = []; state.captions = [];
     state.beats = []; state.overlays = []; state.zooms = []; state.sfx = []; state.drafts = [];
-    state.brand = defaultBrand(); state.tab = 'folders';
-    flashToast('Clean project ready — add clips to /raw or /reference');
+    state.highlightSummary = ''; state.compareRefId = null;
+    state.brand = defaultBrand(); state.tab = 'folders'; state.folder = 'raw';
+    if (!silent) flashToast('Clean project ready — add your raw videos to /raw');
     renderAll();
   }
 
@@ -1356,6 +1386,20 @@
 
     const speakerY = isSplit50 ? h * 0.5 : 0;
     const speakerH = isSplit50 ? h * 0.5 : h;
+
+    if (state.clips.length === 0) {
+      ctx.restore();
+      ctx.fillStyle = '#0e1015'; ctx.fillRect(0, 0, w, h);
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#f59e0b'; ctx.font = `700 ${Math.round(w * 0.08)}px sans-serif`;
+      ctx.fillText('🎬', w / 2, h * 0.44);
+      ctx.fillStyle = '#f5f5f4'; ctx.font = `700 ${Math.round(w * 0.044)}px -apple-system, sans-serif`;
+      ctx.fillText('Upload Raw Videos', w / 2, h * 0.52);
+      ctx.fillStyle = '#8b8e99'; ctx.font = `500 ${Math.round(w * 0.031)}px -apple-system, sans-serif`;
+      ctx.fillText('Tap + Choose Files in Folders', w / 2, h * 0.57);
+      ctx.restore();
+      return;
+    }
 
     if (!useSample && videoEl && videoEl.readyState >= 2 && videoEl.videoWidth > 0) {
       drawVideoInRect(0, speakerY, w, speakerH); ctx.filter = 'none';
@@ -2269,23 +2313,469 @@
     renderAll();
   }
 
+  /* =========================================================================
+   * 6B. LOCAL SAVED PROJECTS LIBRARY (INDEXEDDB — 100% PRIVATE ON DEVICE)
+   * ========================================================================= */
+  const LocalProjectDB = (() => {
+    const DB = 'reelcraft_projects_v2';
+    function open() {
+      if (typeof indexedDB === 'undefined') return Promise.resolve(null);
+      return new Promise(res => {
+        try {
+          const req = indexedDB.open(DB, 1);
+          req.onupgradeneeded = () => {
+            const db = req.result;
+            if (!db.objectStoreNames.contains('projects')) db.createObjectStore('projects', { keyPath: 'id' });
+            if (!db.objectStoreNames.contains('blobs')) db.createObjectStore('blobs');
+          };
+          req.onsuccess = () => res(req.result);
+          req.onerror = () => res(null);
+        } catch { res(null); }
+      });
+    }
+    async function putBlob(id, blob) {
+      if (!blob) return;
+      const db = await open(); if (!db) return;
+      await new Promise(res => {
+        try {
+          const tx = db.transaction('blobs', 'readwrite');
+          tx.objectStore('blobs').put(blob, id);
+          tx.oncomplete = () => res(); tx.onerror = () => res();
+        } catch { res(); }
+      });
+    }
+    async function getBlob(id) {
+      const db = await open(); if (!db) return null;
+      return new Promise(res => {
+        try {
+          const tx = db.transaction('blobs', 'readonly');
+          const r = tx.objectStore('blobs').get(id);
+          r.onsuccess = () => res(r.result || null); r.onerror = () => res(null);
+        } catch { res(null); }
+      });
+    }
+    async function listProjects() {
+      const db = await open(); if (!db) return [];
+      return new Promise(res => {
+        try {
+          const tx = db.transaction('projects', 'readonly');
+          const r = tx.objectStore('projects').getAll();
+          r.onsuccess = () => res((r.result || []).sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0)));
+          r.onerror = () => res([]);
+        } catch { res([]); }
+      });
+    }
+    async function saveProject(record) {
+      const db = await open(); if (!db) return false;
+      return new Promise(res => {
+        try {
+          const tx = db.transaction('projects', 'readwrite');
+          tx.objectStore('projects').put(record);
+          tx.oncomplete = () => res(true); tx.onerror = () => res(false);
+        } catch { res(false); }
+      });
+    }
+    async function deleteProject(id) {
+      const db = await open(); if (!db) return;
+      await new Promise(res => {
+        try {
+          const tx = db.transaction('projects', 'readwrite');
+          tx.objectStore('projects').delete(id);
+          tx.oncomplete = () => res(); tx.onerror = () => res();
+        } catch { res(); }
+      });
+    }
+    return { putBlob, getBlob, listProjects, saveProject, deleteProject };
+  })();
+
+  let autoSaveTimer = null;
+  function scheduleAutoSave() {
+    clearTimeout(autoSaveTimer);
+    autoSaveTimer = setTimeout(() => { void saveCurrentProjectToDB(false); }, 900);
+  }
+
+  async function saveCurrentProjectToDB(showFeedback = false, asNewCopy = false) {
+    if (!state.media.length && !state.clips.length && !state.captions.length && !showFeedback) return;
+    if (asNewCopy) {
+      state.projectId = 'proj_' + Date.now();
+      state.projectName = state.projectName + ' (Copy)';
+    }
+    const ind = document.getElementById('save-indicator');
+    if (ind) ind.textContent = 'Saving...';
+
+    for (const m of state.media) {
+      if (m.blob) await LocalProjectDB.putBlob(m.id, m.blob);
+    }
+    const record = {
+      id: state.projectId,
+      name: state.projectName || 'My Reel Project',
+      savedAt: Date.now(),
+      aspectRatio: state.aspectRatio,
+      activePreset: state.activePreset,
+      bpmSync: state.bpmSync,
+      cutoutOn: state.cutoutOn,
+      brand: state.brand || defaultBrand(),
+      fx: state.fx,
+      captionsCfg: state.captionsCfg,
+      silenceCfg: state.silenceCfg,
+      highlightTargetSec: state.highlightTargetSec,
+      highlightSummary: state.highlightSummary,
+      clips: state.clips,
+      captions: state.captions,
+      beats: state.beats,
+      drafts: state.drafts,
+      activeDraftId: state.activeDraftId,
+      audio: { ...state.audio, customMusicUrl: null, voUrl: null, isRecordingVo: false },
+      mediaManifest: state.media.map(({ objectUrl: _u, blob: _b, ...rest }) => rest),
+      thumbnailUrl: state.media.find(m => m.folder === 'raw')?.thumbnailUrl || state.media[0]?.thumbnailUrl || '',
+      totalDurationSec: state.clips.length ? totalDuration() : 0,
+      rawCount: state.media.filter(m => m.folder === 'raw').length,
+    };
+
+    const ok = await LocalProjectDB.saveProject(record);
+    try { localStorage.setItem('reelcraft_last_project_id', state.projectId); } catch {}
+    state.savedProjectsList = await LocalProjectDB.listProjects();
+    updateProjectsBadge();
+    if (ind) ind.textContent = ok ? '✓ Saved locally' : '';
+    if (showFeedback) flashToast(ok ? `Saved "${record.name}" locally on your device!` : 'Could not save to browser storage.');
+  }
+
+  async function openSavedProject(projectId) {
+    const all = await LocalProjectDB.listProjects();
+    const rec = all.find(p => p.id === projectId);
+    if (!rec) return false;
+    state.playing = false; AudioEngine.stopMusic(); srcVideo.pause();
+    const hydrated = [];
+    for (const m of rec.mediaManifest || []) {
+      const blob = await LocalProjectDB.getBlob(m.id);
+      hydrated.push({
+        ...m,
+        blob: blob || undefined,
+        objectUrl: blob ? URL.createObjectURL(blob) : (m.thumbnailUrl || undefined),
+      });
+    }
+    state.projectId = rec.id;
+    state.projectName = rec.name || 'My Reel Project';
+    state.aspectRatio = rec.aspectRatio || '9:16';
+    state.activePreset = rec.activePreset || 'editorial';
+    state.bpmSync = Boolean(rec.bpmSync);
+    state.cutoutOn = rec.cutoutOn !== false;
+    state.brand = rec.brand || defaultBrand();
+    state.fx = rec.fx || state.fx;
+    state.captionsCfg = rec.captionsCfg || state.captionsCfg;
+    state.silenceCfg = rec.silenceCfg || state.silenceCfg;
+    state.highlightTargetSec = rec.highlightTargetSec || 45;
+    state.highlightSummary = rec.highlightSummary || '';
+    state.media = hydrated;
+    state.clips = rec.clips || [];
+    state.captions = rec.captions || [];
+    state.beats = rec.beats || [];
+    state.drafts = rec.drafts || [];
+    state.activeDraftId = rec.activeDraftId || (state.drafts[0]?.id || '');
+    state.audio = { ...state.audio, ...(rec.audio || {}) };
+    state.timeSec = 0;
+    state.compareRefId = null;
+    state.tab = state.clips.length ? 'timeline' : 'folders';
+    syncFromBeats();
+    try { localStorage.setItem('reelcraft_last_project_id', rec.id); } catch {}
+    renderAll();
+    return true;
+  }
+
+  function updateProjectsBadge() {
+    const btn = document.getElementById('btn-projects');
+    if (btn) btn.textContent = `📚 Projects (${state.savedProjectsList.length})`;
+  }
+
+  async function openProjectsModal() {
+    state.savedProjectsList = await LocalProjectDB.listProjects();
+    updateProjectsBadge();
+    const listEl = document.getElementById('projects-list');
+    const pdlg = document.getElementById('projects-dialog');
+    if (!state.savedProjectsList.length) {
+      listEl.innerHTML = `<div class="dropzone" style="margin:0"><strong>No saved projects yet</strong><p class="sub">Upload videos &amp; edit — your projects auto-save right here so you can come back anytime.</p></div>`;
+    } else {
+      listEl.innerHTML = state.savedProjectsList.map(p => {
+        const active = p.id === state.projectId;
+        const dt = new Date(p.savedAt || Date.now()).toLocaleString();
+        return `
+          <div style="display:grid;grid-template-columns:56px minmax(0,1fr) auto;gap:10px;align-items:center;background:var(--bg);border:1px solid ${active?'var(--accent)':'var(--border)'};border-radius:10px;padding:8px 10px">
+            <div style="width:56px;height:66px;border-radius:7px;overflow:hidden;background:#0a0c10;display:grid;place-items:center">
+              ${p.thumbnailUrl ? `<img src="${p.thumbnailUrl}" alt="${esc(p.name)}" style="width:100%;height:100%;object-fit:cover" />` : '🎬'}
+            </div>
+            <div style="min-width:0">
+              <div style="font-weight:700;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(p.name)} ${active ? '<span class="pill pill-warn">Current</span>' : ''}</div>
+              <div class="sub">${p.rawCount || 0} raw video(s) · ${(p.totalDurationSec || 0).toFixed(1)}s · ${(p.beats||[]).length} beats</div>
+              <div style="font-size:10.5px;color:var(--dim)">Saved ${esc(dt)}</div>
+            </div>
+            <div style="display:flex;gap:5px">
+              <button type="button" class="btn btn-primary btn-sm" data-open-proj="${esc(p.id)}">Open</button>
+              <button type="button" class="btn btn-danger btn-sm" data-del-proj="${esc(p.id)}" title="Delete saved project">✕</button>
+            </div>
+          </div>`;
+      }).join('');
+      listEl.querySelectorAll('[data-open-proj]').forEach(b => b.onclick = async () => {
+        await openSavedProject(b.dataset.openProj);
+        pdlg.close();
+        flashToast(`Re-opened "${state.projectName}"!`);
+      });
+      listEl.querySelectorAll('[data-del-proj]').forEach(b => b.onclick = async () => {
+        await LocalProjectDB.deleteProject(b.dataset.delProj);
+        await openProjectsModal();
+      });
+    }
+    if (!pdlg.open) pdlg.showModal();
+  }
+
+  /* =========================================================================
+   * 6C. MULTI-VIDEO 重点 (KEY HIGHLIGHTS) CATCHER & SPEECH 重点 FILTER
+   * ========================================================================= */
+  function isKeyPointText(text) {
+    return /\$[\d,]+|RM\s?[\d,]+|\b\d+[%kKmM]?\b|\?|!|重点|其实|真的|一定|千万|不要|秘诀|关键|第一|第二|第三|记住|最|important|secret|tip|mistake|never|always|best|why|how to|penting|rahsia|jangan|memang|sebab/i.test(text || '');
+  }
+
+  /**
+   * Scans ALL uploaded raw videos sequentially (iPad-RAM safe!), cuts dead air & setup fumbling,
+   * scores every spoken segment for vocal energy + dynamic emphasis (重点), and stitches the top
+   * highlights across all videos into a punchy target-length Reel!
+   */
+  async function autoCatchHighlightsFromAllRawVideos(targetSec = state.highlightTargetSec) {
+    const rawVideos = state.media.filter(m => m.folder === 'raw' && m.mimeType.startsWith('video/')).reverse();
+    if (!rawVideos.length) {
+      flashToast('Upload 1 or more raw videos into /raw first!');
+      return;
+    }
+    pushUndo('Auto-Catch 重点 Across Raw Videos');
+    state.playing = false; AudioEngine.stopMusic(); srcVideo.pause();
+    state.catchingHighlights = true;
+    state.speech.progressPct = 5;
+    state.speech.status = `Scanning ${rawVideos.length} raw video(s) for 重点 highlights...`;
+    renderMain();
+
+    const candidates = [];
+    let totalRawSec = 0;
+
+    for (let idx = 0; idx < rawVideos.length; idx++) {
+      const vid = rawVideos[idx];
+      totalRawSec += vid.durationSec || 0;
+      state.speech.progressPct = Math.min(82, Math.round(((idx + 0.5) / rawVideos.length) * 80));
+      state.speech.status = `Analyzing video ${idx + 1}/${rawVideos.length}: ${vid.name} (${vid.durationSec.toFixed(0)}s)...`;
+      const spEl = document.getElementById('sp-status'), spBar = document.getElementById('sp-fill');
+      if (spEl) spEl.textContent = state.speech.status;
+      if (spBar) spBar.style.width = state.speech.progressPct + '%';
+
+      let segments = [];
+      try {
+        if (!vid.isSyntheticSample && (vid.blob || vid.objectUrl) && vid.sizeBytes < 260 * 1024 * 1024) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          const buf = vid.blob ? await vid.blob.arrayBuffer() : await (await fetch(vid.objectUrl)).arrayBuffer();
+          const ctx = new AC();
+          const decoded = await ctx.decodeAudioData(buf.slice(0));
+          const ch = decoded.getChannelData(0);
+          const total = ch.length, sr = decoded.sampleRate, dur = decoded.duration;
+          await ctx.close();
+
+          // Compute 0.25s energy envelope & speech variance (catches lively speaking vs silent/monotone fumbling)
+          const stepSec = 0.25;
+          const win = Math.max(1, Math.floor(sr * stepSec));
+          const frames = [];
+          let maxRms = 0.001;
+          for (let off = 0; off < total; off += win) {
+            let sum = 0, cnt = 0;
+            const en = Math.min(total, off + win), stride = Math.max(1, Math.floor((en - off) / 96));
+            for (let j = off; j < en; j += stride) { sum += ch[j] * ch[j]; cnt++; }
+            const rms = Math.sqrt(sum / Math.max(1, cnt));
+            if (rms > maxRms) maxRms = rms;
+            frames.push({ t: (off / total) * dur, rms });
+          }
+
+          // Update item waveform & silentRanges while we have the decoded frames
+          const norm = frames.map(f => ({ t: f.t, v: f.rms / maxRms }));
+          const wfBins = 96;
+          vid.waveform = Array.from({ length: wfBins }, (_, b) => {
+            const fIdx = Math.min(norm.length - 1, Math.floor((b / wfBins) * norm.length));
+            return Number((norm[fIdx]?.v || 0.1).toFixed(3));
+          });
+
+          // Skip camera-setup fumbling (first 0.8s & last 0.6s on longer videos)
+          const safeStart = dur > 6 ? 0.8 : 0;
+          const safeEnd = dur > 6 ? dur - 0.6 : dur;
+          const th = Math.max(0.05, state.silenceCfg.threshold);
+
+          // Group active spoken islands
+          let curStart = null, vals = [];
+          const pushIsland = (s, e, arr) => {
+            const len = e - s;
+            if (len < 1.3) return;
+            // Split very long continuous talking stretches into ~5.5s punchy highlight windows so we pick the strongest peaks
+            const maxSeg = targetSec > 0 ? 5.8 : 14;
+            for (let sub = s; sub < e - 1.1; sub += maxSeg) {
+              const subEnd = Math.min(e, sub + maxSeg);
+              if (subEnd - sub < 1.3) continue;
+              const i0 = Math.floor(((sub - s) / Math.max(0.1, len)) * arr.length);
+              const i1 = Math.max(i0 + 1, Math.floor(((subEnd - s) / Math.max(0.1, len)) * arr.length));
+              const slice = arr.slice(i0, i1);
+              const mean = slice.reduce((a, b) => a + b, 0) / Math.max(1, slice.length);
+              const peak = Math.max(...slice);
+              const variance = slice.reduce((a, b) => a + Math.abs(b - mean), 0) / Math.max(1, slice.length);
+              // Highlight score rewards clear vocal energy + lively emphasis dynamics
+              const score = mean * 0.55 + peak * 0.25 + variance * 0.65;
+              segments.push({
+                mediaId: vid.id, mediaName: vid.name, videoOrder: idx,
+                trimStartSec: Number(sub.toFixed(2)), trimEndSec: Number(subEnd.toFixed(2)),
+                dur: Number((subEnd - sub).toFixed(2)), score,
+              });
+            }
+          };
+
+          for (const fr of norm) {
+            if (fr.t < safeStart || fr.t > safeEnd) continue;
+            if (fr.v >= th) {
+              if (curStart === null) curStart = fr.t;
+              vals.push(fr.v);
+            } else if (curStart !== null) {
+              pushIsland(curStart, fr.t, vals);
+              curStart = null; vals = [];
+            }
+          }
+          if (curStart !== null) pushIsland(curStart, safeEnd, vals);
+        }
+      } catch {
+        // Memory-safe fallback for very large files (>260MB) that exceed mobile Safari decodeAudioData RAM
+      }
+
+      // Fallback if audio couldn't be decoded or video was silent B-roll: pick clean middle highlight window
+      if (!segments.length) {
+        const d = Math.max(2, vid.durationSec || 6);
+        const takeDur = Math.min(d, targetSec > 0 ? Math.max(3, Math.min(6, targetSec / rawVideos.length)) : d);
+        const st = d > takeDur + 2 ? Number(((d - takeDur) * 0.35).toFixed(2)) : 0;
+        segments.push({
+          mediaId: vid.id, mediaName: vid.name, videoOrder: idx,
+          trimStartSec: st, trimEndSec: Number(Math.min(d, st + takeDur).toFixed(2)),
+          dur: Number(takeDur.toFixed(2)), score: 0.4,
+        });
+      }
+      candidates.push(...segments);
+    }
+
+    // Select top 重点 segments up to targetSec (ensuring each raw video gets at least its #1 best moment when possible!)
+    let chosen = [];
+    if (targetSec <= 0) {
+      chosen = candidates; // Keep All Good Parts (silences removed)
+    } else {
+      const used = new Set();
+      let acc = 0;
+      // Pass 1: guarantee top 1 moment from each video (so all uploaded clips contribute!)
+      for (let vIdx = 0; vIdx < rawVideos.length; vIdx++) {
+        const best = candidates.filter(c => c.videoOrder === vIdx).sort((a, b) => b.score - a.score)[0];
+        if (best && acc + best.dur <= targetSec + 4) {
+          chosen.push(best); used.add(best); acc += best.dur;
+        }
+      }
+      // Pass 2: fill remaining budget with highest-scoring 重点 moments across all videos
+      const rest = candidates.filter(c => !used.has(c)).sort((a, b) => b.score - a.score);
+      for (const seg of rest) {
+        if (acc >= targetSec) break;
+        if (acc + seg.dur <= targetSec + 3.5) {
+          chosen.push(seg); acc += seg.dur;
+        }
+      }
+      // Restore natural chronological order (by video order, then timestamp)
+      chosen.sort((a, b) => a.videoOrder - b.videoOrder || a.trimStartSec - b.trimStartSec);
+    }
+
+    let cursor = 0;
+    state.clips = chosen.map((c, i) => {
+      const clip = {
+        id: `hl_${Date.now()}_${i}`,
+        mediaId: c.mediaId,
+        mediaName: c.mediaName,
+        trimStartSec: c.trimStartSec,
+        trimEndSec: c.trimEndSec,
+        timelineStartSec: Number(cursor.toFixed(2)),
+        label: `重点 #${i + 1} · ${c.mediaName.slice(0, 14)}`,
+      };
+      cursor += (c.trimEndSec - c.trimStartSec);
+      return clip;
+    });
+
+    // Build synced Storyboard beats across the stitched highlights
+    const finalDur = totalDuration();
+    const beatCount = Math.min(5, Math.max(3, state.clips.length));
+    const slice = finalDur / beatCount;
+    state.beats = Array.from({ length: beatCount }, (_, i) => ({
+      id: `hlb_${Date.now()}_${i}`, index: i + 1,
+      startSec: Number((i * slice).toFixed(2)), endSec: Number(((i + 1) * slice).toFixed(2)),
+      label: i === 0 ? 'Beat 1 · Hook Highlight' : i === beatCount - 1 ? `Beat ${i + 1} · Closing Highlight` : `Beat ${i + 1} · 重点 Cut #${i + 1}`,
+      visualNote: `Auto-caught highlight segment ${i + 1} across ${rawVideos.length} raw video(s).`,
+      animationNote: i === 0 ? 'Editorial cover hook.' : 'Whip-pan + punch-in.',
+      zoomNote: i % 2 === 1 ? 'Punch-in (1.14x).' : 'Clean framing (1.00x).',
+      overlayType: i === 0 ? 'hook-stat' : i === beatCount - 1 ? 'highlighter-note' : 'none',
+      overlayText: i === 0 ? 'KEY HIGHLIGHTS' : i === beatCount - 1 ? 'SAVE THIS' : '',
+      overlaySubtext: i === 0 ? `${state.clips.length} BEST MOMENTS` : '',
+      overlayAnimation: 'pop-spring', behindSubject: false,
+      zoomScale: i % 2 === 1 ? 1.14 : 1.0,
+      transition: i === 0 ? 'none' : 'whip-pan', brollMediaId: '', brollStyle: 'macos-window', changeRequest: '', status: 'pending',
+    }));
+    syncFromBeats();
+    const nextVer = state.drafts.reduce((m, d) => Math.max(m, d.version), 0) + 1;
+    const dObj = { id: 'd' + nextVer + '_' + Date.now(), version: nextVer, beats: structuredClone(state.beats) };
+    state.drafts.push(dObj); state.activeDraftId = dObj.id;
+
+    state.catchingHighlights = false;
+    state.speech.progressPct = 0; state.speech.status = '';
+    state.timeSec = 0; state.tab = 'timeline';
+    state.highlightSummary = `Caught ${state.clips.length} 重点 highlights from ${rawVideos.length} video(s): ${totalRawSec.toFixed(0)}s raw → ${finalDur.toFixed(1)}s punchy reel!`;
+    flashToast(state.highlightSummary);
+    renderAll();
+  }
+
+  /**
+   * Keeps ONLY ★ 重点 spoken sentences from the Whisper transcript and auto-cuts everything else!
+   */
+  function keepOnlyKeyPointLines() {
+    const keyLines = state.captions.filter(c => isKeyPointText(c.text));
+    if (!keyLines.length) {
+      flashToast('No ★ 重点 sentences tagged yet — tap ✂ Cut next to any line manually or run Whisper first.');
+      return;
+    }
+    const nonKey = state.captions.filter(c => !isKeyPointText(c.text));
+    if (!nonKey.length) { flashToast('Every line is already a ★ 重点 highlight!'); return; }
+    // Cut non-key lines from end to start so earlier timestamps stay valid
+    const sorted = [...nonKey].sort((a, b) => b.startSec - a.startSec);
+    for (const seg of sorted) {
+      cutTimeRangeFromTimeline(seg.startSec, seg.endSec, 'Keep Only ★ 重点 Lines');
+    }
+    flashToast(`Kept ${keyLines.length} ★ 重点 highlight lines & trimmed ${nonKey.length} filler lines!`);
+  }
+
   async function renderToExportsFolder() {
     if (state.exporting) return;
-    state.playing = false; AudioEngine.stopMusic();
+    if (!state.clips.length) { flashToast('Load or stitch at least 1 clip onto the timeline before rendering!'); return; }
+    state.playing = false; AudioEngine.stopMusic(); srcVideo.pause();
     state.exporting = true; state.exportPct = 2; state.exportStatus = 'Starting native browser encoder...';
     let aborted = false; state.exportAbort = () => { aborted = true; }; renderMain();
     try {
       const dur = totalDuration(), { w, h } = getRes(state.aspectRatio, true);
       const canvas = document.createElement('canvas'); canvas.width = w; canvas.height = h;
       const ctx = canvas.getContext('2d');
-      const clip0 = state.clips[0], med = clip0 ? state.media.find(m => m.id === clip0.mediaId) : null;
-      const useSample = !med || Boolean(med.isSyntheticSample) || !med.objectUrl;
-      let vEl = null;
-      if (!useSample && med?.objectUrl) {
-        vEl = document.createElement('video'); vEl.src = med.objectUrl; vEl.playsInline = true;
-        await new Promise(r => { vEl.onloadeddata = r; vEl.onerror = r; setTimeout(r, 1200); });
-        AudioEngine.connectElement(vEl, 'voice');
-      }
+      const vEl = document.createElement('video');
+      vEl.playsInline = true;
+      let activeMediaId = '';
+
+      const switchExportClip = async (clip) => {
+        const med = state.media.find(m => m.id === clip.mediaId);
+        if (!med || med.isSyntheticSample || !med.objectUrl) return false;
+        if (activeMediaId !== med.id) {
+          activeMediaId = med.id;
+          vEl.src = med.objectUrl;
+          await new Promise(r => { vEl.onloadeddata = r; vEl.onerror = r; setTimeout(r, 1200); });
+          AudioEngine.connectElement(vEl, 'voice');
+        }
+        return true;
+      };
+
+      const firstReal = await switchExportClip(state.clips[0]);
       const voEl = document.getElementById('voiceover-el');
       if (state.audio.voUrl && voEl) { voEl.src = state.audio.voUrl; AudioEngine.connectElement(voEl, 'vo'); voEl.currentTime = 0; voEl.play().catch(() => {}); }
 
@@ -2302,7 +2792,7 @@
       const rec = new MediaRecorder(stream, { mimeType: ch.mime, videoBitsPerSecond: 4400000 });
       const chunks = []; rec.ondataavailable = e => { if (e.data?.size) chunks.push(e.data); };
       const doneBlob = new Promise((res, rej) => {
-        rec.onstop = () => { AudioEngine.stopMusic(); if (vEl) vEl.pause(); if (voEl) voEl.pause(); res(new Blob(chunks, { type: ch.mime })); };
+        rec.onstop = () => { AudioEngine.stopMusic(); vEl.pause(); if (voEl) voEl.pause(); res(new Blob(chunks, { type: ch.mime })); };
         rec.onerror = () => rej(new Error('Encoder error'));
       });
       AudioEngine.resetSfx(); AudioEngine.startMusic(); rec.start(200);
@@ -2312,15 +2802,18 @@
           if (aborted) { rec.stop(); rej(new Error('Render cancelled')); return; }
           const el = (performance.now() - t0) / 1000;
           if (el >= dur) { rec.stop(); res(); return; }
-          if (vEl && state.clips.length) {
-            const ac = state.clips.find(c => el >= c.timelineStartSec && el <= c.timelineStartSec + (c.trimEndSec - c.trimStartSec)) || state.clips[0];
-            if (vEl.paused) vEl.play().catch(() => {});
+          const ac = state.clips.find(c => el >= c.timelineStartSec && el <= c.timelineStartSec + (c.trimEndSec - c.trimStartSec)) || state.clips[0];
+          const med = ac ? state.media.find(m => m.id === ac.mediaId) : null;
+          const useSample = !med || Boolean(med.isSyntheticSample) || !med.objectUrl;
+          if (!useSample && med) {
+            if (activeMediaId !== med.id) { activeMediaId = med.id; vEl.src = med.objectUrl; AudioEngine.connectElement(vEl, 'voice'); }
             const vt = ac.trimStartSec + Math.max(0, el - ac.timelineStartSec);
-            if (Math.abs(vEl.currentTime - vt) > 0.3) vEl.currentTime = vt;
+            if (Math.abs(vEl.currentTime - vt) > 0.26) vEl.currentTime = vt;
+            if (vEl.paused) vEl.play().catch(() => {});
           }
           AudioEngine.updateAutoDuck(el, dur);
           AudioEngine.syncSfx(el);
-          renderFrame(ctx, w, h, el, vEl, useSample);
+          renderFrame(ctx, w, h, el, useSample && !firstReal ? null : vEl, useSample);
           const pct = Math.min(96, Math.round((el / dur) * 96));
           if (pct !== state.exportPct) {
             state.exportPct = pct; state.exportStatus = `Rendering ${el.toFixed(1)}s / ${dur.toFixed(1)}s...`;
@@ -2467,11 +2960,13 @@
    * 8. VIEW RENDERERS (6 LIVE-SYNCED TABS INCLUDING DEDICATED FX & AUDIO)
    * ========================================================================= */
   function renderAll() {
-    document.getElementById('project-subtitle').textContent = state.projectName;
+    const pIn = document.getElementById('project-name-in');
+    if (pIn && document.activeElement !== pIn) pIn.value = state.projectName;
     document.querySelectorAll('.tab').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === state.tab)));
     document.querySelectorAll('.ratio-btn').forEach(b => b.classList.toggle('active', b.dataset.ratio === state.aspectRatio));
     document.getElementById('btn-undo').disabled = state.undoStack.length === 0;
     renderMain(); drawStageNow();
+    scheduleAutoSave();
   }
 
   function renderMain() {
@@ -2700,9 +3195,26 @@
             <div class="dropzone">
               <input type="file" id="in-folder-up" multiple accept="${state.folder==='raw'?'video/*,audio/*,image/*':'video/*,image/*'}" style="display:none" />
               <div style="font-weight:600;margin-bottom:4px">Add media to /${state.folder} (also accepts MP3/WAV music)</div>
-              <div class="sub" style="margin-bottom:10px">100% private in-browser storage — never uploaded.</div>
+              <div class="sub" style="margin-bottom:10px">100% private in-browser storage — auto-saves locally on your device.</div>
               <button type="button" class="btn btn-primary btn-sm" id="btn-folder-up">+ Choose Files</button>
             </div>
+            ${state.folder==='raw' && raws.length > 0 ? `
+              <div style="background:linear-gradient(125deg,rgba(245,158,11,0.12),rgba(16,185,129,0.08));border:1px solid rgba(245,158,11,0.35);border-radius:12px;padding:12px 14px;margin-bottom:12px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px">
+                <div style="min-width:200px;flex:1">
+                  <div style="font-weight:700;font-size:13.5px">🎯 Auto-Catch 重点 Across All ${raws.length} Raw Video${raws.length>1?'s':''}</div>
+                  <div class="sub">Scans all your uploaded clips, cuts silences &amp; setup pauses, catches the strongest talking 重点 moments, and stitches them into 1 reel.</div>
+                </div>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+                  <select class="select" id="sel-hl-target" aria-label="Target reel length" style="width:auto;padding:6px 8px;font-size:12px">
+                    <option value="30" ${state.highlightTargetSec===30?'selected':''}>~30s Reel</option>
+                    <option value="45" ${state.highlightTargetSec===45?'selected':''}>~45s Reel</option>
+                    <option value="60" ${state.highlightTargetSec===60?'selected':''}>~60s Reel</option>
+                    <option value="90" ${state.highlightTargetSec===90?'selected':''}>~90s Reel</option>
+                    <option value="0" ${state.highlightTargetSec===0?'selected':''}>Keep All Spoken Parts</option>
+                  </select>
+                  <button type="button" class="btn btn-primary btn-sm" id="btn-catch-hl-folder" ${state.catchingHighlights?'disabled':''}>${state.catchingHighlights?'Scanning...':'🎯 Catch 重点 & Stitch'}</button>
+                </div>
+              </div>` : ''}
             <div class="media-grid">${list.map(m => `
               <article class="mcard">
                 <div class="mthumb">${m.thumbnailUrl ? `<img src="${m.thumbnailUrl}" alt="${esc(m.name)}" />` : '🎬'}<span class="mbadge">${m.mimeType.startsWith('video/')?m.durationSec.toFixed(1)+'s':'IMG'}</span></div>
@@ -2720,6 +3232,10 @@
       root.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { state.folder = b.dataset.f; renderMain(); });
       const u = document.getElementById('btn-folder-up');
       if (u) { u.onclick = () => document.getElementById('in-folder-up').click(); document.getElementById('in-folder-up').onchange = e => ingestFiles(e.target.files, state.folder); }
+      const selHl = document.getElementById('sel-hl-target');
+      if (selHl) selHl.onchange = e => { state.highlightTargetSec = parseInt(e.target.value, 10); };
+      const btnHl = document.getElementById('btn-catch-hl-folder');
+      if (btnHl) btnHl.onclick = () => { void autoCatchHighlightsFromAllRawVideos(state.highlightTargetSec); };
       root.querySelectorAll('[data-load-raw]').forEach(b => b.onclick = () => { const it = state.media.find(m => m.id === b.dataset.loadRaw); if (it) loadRawClip(it); });
       root.querySelectorAll('[data-append-raw]').forEach(b => b.onclick = () => { const it = state.media.find(m => m.id === b.dataset.appendRaw); if (it) appendRawClip(it); });
       root.querySelectorAll('[data-cmp]').forEach(b => b.onclick = () => { state.compareRefId = b.dataset.cmp; drawStageNow(); });
@@ -2847,10 +3363,12 @@
               <div class="prog-track"><div class="prog-fill" id="sp-fill" style="width:${Math.max(8, state.speech.progressPct)}%"></div></div>
             </div>` : ''}
 
+          ${state.highlightSummary ? `<div class="pill pill-ok" style="margin-bottom:10px">🎯 ${esc(state.highlightSummary)}</div>` : ''}
           <div style="display:flex;gap:7px;flex-wrap:wrap">
-            <button type="button" class="btn btn-primary btn-sm" id="btn-whisper" ${state.speech.transcribing?'disabled':''}>🎙 Auto-Transcribe Speech (Free Whisper)</button>
-            <button type="button" class="btn btn-sm" id="btn-trim-sil">✂ Scan &amp; Auto-Cut Silences (0 MB)</button>
-            <button type="button" class="btn btn-ok btn-sm" id="btn-sb-speech" ${state.captions.length?'':'disabled'}>✦ Auto-Build Storyboard From Speech</button>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-catch-hl-tl" ${state.catchingHighlights?'disabled':''}>🎯 Auto-Catch 重点 (All ${raws.length} Raw Videos)</button>
+            <button type="button" class="btn btn-sm" id="btn-whisper" ${state.speech.transcribing?'disabled':''}>🎙 Auto-Transcribe Speech (Free Whisper)</button>
+            <button type="button" class="btn btn-sm" id="btn-trim-sil">✂ Auto-Cut Silences (0 MB)</button>
+            <button type="button" class="btn btn-ok btn-sm" id="btn-sb-speech" ${state.captions.length?'':'disabled'}>✦ Build Storyboard From Speech</button>
           </div>
         </section>
 
@@ -2879,13 +3397,17 @@
           ` : `
             <div style="display:flex;flex-direction:column;gap:8px">
               <div style="display:flex;gap:7px;flex-wrap:wrap;align-items:center">
-                <button type="button" class="btn btn-primary btn-sm" id="btn-add-cap">+ Add Caption Line</button>
-                <span class="sub">Tap <strong>✂ Cut</strong> on any line to delete that bad take right out of the video!</span>
+                <button type="button" class="btn btn-primary btn-sm" id="btn-keep-key" ${state.captions.length?'':'disabled'}>🎯 Keep Only ★ 重点 Lines</button>
+                <button type="button" class="btn btn-sm" id="btn-add-cap">+ Add Caption Line</button>
+                <span class="sub">Tap <strong>✂ Cut</strong> on any line to jump-cut it out of the video!</span>
               </div>
-              ${state.captions.length === 0 ? `<div class="dropzone" style="margin:6px 0 0"><strong>No transcript yet for this clip</strong><p class="sub">Tap <strong>🎙 Auto-Transcribe Speech (Free Whisper)</strong> above to detect what they say automatically.</p></div>` : state.captions.map(c=>`
-                <div style="display:grid;grid-template-columns:72px minmax(0,1fr) auto auto;gap:6px;align-items:center;background:var(--bg);padding:6px 8px;border-radius:9px;border:1px solid var(--border)">
+              ${state.captions.length === 0 ? `<div class="dropzone" style="margin:6px 0 0"><strong>No transcript yet for this clip</strong><p class="sub">Tap <strong>🎙 Auto-Transcribe Speech (Free Whisper)</strong> above to detect what they say &amp; tag ★ 重点 lines automatically.</p></div>` : state.captions.map(c=>`
+                <div style="display:grid;grid-template-columns:72px minmax(0,1fr) auto auto;gap:6px;align-items:center;background:var(--bg);padding:6px 8px;border-radius:9px;border:1px solid ${isKeyPointText(c.text)?'rgba(245,158,11,0.5)':'var(--border)'}">
                   <button type="button" class="btn btn-sm" style="font-family:var(--mono);font-size:10.5px;padding:4px 5px" data-cap-seek="${c.startSec+0.05}">${c.startSec.toFixed(1)}–${c.endSec.toFixed(1)}s</button>
-                  <input class="input" data-cap-id="${esc(c.id)}" value="${esc(c.text)}" />
+                  <div style="display:flex;flex-direction:column;gap:3px;min-width:0">
+                    ${isKeyPointText(c.text) ? `<span class="pill pill-warn" style="align-self:flex-start;font-size:9.5px;padding:1px 6px">★ 重点 Key Point</span>` : ''}
+                    <input class="input" data-cap-id="${esc(c.id)}" value="${esc(c.text)}" />
+                  </div>
                   <button type="button" class="btn btn-danger btn-sm" data-cut-cap="${esc(c.id)}" title="Jump-cut this spoken segment out of the video">✂ Cut</button>
                   <button type="button" class="btn btn-sm" data-del-cap="${esc(c.id)}" title="Remove caption text only">✕</button>
                 </div>`).join('')}
@@ -2894,9 +3416,12 @@
       document.getElementById('sel-sp-lang').onchange = e => { state.speech.language = e.target.value; };
       document.getElementById('rng-sil-th').oninput = e => { state.silenceCfg.threshold = parseFloat(e.target.value); e.target.previousElementSibling.textContent = `Silence Sensitivity (${Math.round(state.silenceCfg.threshold*100)}%)`; };
       document.getElementById('rng-sil-dur').oninput = e => { state.silenceCfg.minPauseSec = parseFloat(e.target.value); e.target.previousElementSibling.textContent = `Min Pause to Cut (${state.silenceCfg.minPauseSec.toFixed(2)}s)`; };
+      document.getElementById('btn-catch-hl-tl').onclick = () => { void autoCatchHighlightsFromAllRawVideos(state.highlightTargetSec); };
       document.getElementById('btn-whisper').onclick = requestWhisperTranscription;
       document.getElementById('btn-trim-sil').onclick = () => { void scanAndAutoCutSilences(); };
       document.getElementById('btn-sb-speech').onclick = buildStoryboardFromTranscript;
+      const keepKeyBtn = document.getElementById('btn-keep-key');
+      if (keepKeyBtn) keepKeyBtn.onclick = keepOnlyKeyPointLines;
       root.querySelectorAll('[data-lane]').forEach(el => el.onclick = e => { const r = el.getBoundingClientRect(); state.playing = false; AudioEngine.stopMusic(); srcVideo.pause(); state.timeSec = Number((Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * dur).toFixed(2)); renderMain(); drawStageNow(); });
       root.querySelectorAll('[data-sub]').forEach(b => b.onclick = () => { state.subTool = b.dataset.sub; renderMain(); });
       root.querySelectorAll('[data-qp]').forEach(b => b.onclick = () => runCopilot(b.dataset.qp));
@@ -2944,8 +3469,13 @@
   document.querySelectorAll('.tab').forEach(b => b.onclick = () => { state.tab = b.dataset.tab; renderAll(); });
   document.querySelectorAll('.ratio-btn').forEach(b => b.onclick = () => { pushUndo('Ratio ' + b.dataset.ratio); state.aspectRatio = b.dataset.ratio; renderAll(); });
   document.getElementById('btn-undo').onclick = doUndo;
-  document.getElementById('btn-sample').onclick = loadSampleProject;
-  document.getElementById('btn-new').onclick = newBlankProject;
+  document.getElementById('btn-projects').onclick = () => { void openProjectsModal(); };
+  document.getElementById('btn-save-now').onclick = () => { void saveCurrentProjectToDB(true, false); };
+  document.getElementById('btn-new').onclick = () => newBlankProject(false);
+  document.getElementById('project-name-in').oninput = e => { state.projectName = e.target.value; scheduleAutoSave(); };
+  document.getElementById('proj-dlg-x').onclick = () => document.getElementById('projects-dialog').close();
+  document.getElementById('btn-proj-save-as').onclick = async () => { await saveCurrentProjectToDB(true, true); await openProjectsModal(); };
+  document.getElementById('btn-proj-new').onclick = () => { document.getElementById('projects-dialog').close(); newBlankProject(false); };
   document.getElementById('btn-play').onclick = () => {
     state.playing = !state.playing;
     if (state.playing) startPlaybackLoop();
@@ -2960,17 +3490,30 @@
   document.getElementById('compare-select').onchange = e => { state.compareRefId = e.target.value; drawStageNow(); };
   document.getElementById('btn-privacy').onclick = () => openConfirm({
     badge: 'Verified $0.00 · Zero Account Access', title: 'Privacy, Zero-Billing & Download Safety',
-    desc: 'ReelCraft Studio All-in-One Creator Pack runs 100% locally inside this self-contained HTML app. Zero servers, zero Google Cloud/Firebase access, zero API keys, and zero auto-downloads.',
+    desc: 'ReelCraft Studio runs 100% locally inside this browser app. Zero servers, zero Google Cloud/Firebase access, zero API keys, and zero auto-downloads.',
     specs: [
       ['Google / Cloud Account Access', 'NONE (Disconnected)'],
       ['Billing / API Keys', 'NONE ($0.00 Guaranteed)'],
-      ['FX, Transitions, 8 Genres, 12 SFX', '100% Built-In Web Audio + Canvas2D'],
+      ['Saved Projects & Videos', 'Private IndexedDB on This Device Only'],
       ['Auto-Downloads', 'BLOCKED (Always confirms first)'],
     ],
     confirmLabel: 'Got it', onConfirm: () => {},
   });
 
-  loadSampleProject();
+  // Clean boot: restore last locally saved project if one exists, otherwise start clean (NEVER auto-load sample reel)
+  (async () => {
+    state.brand = defaultBrand();
+    state.savedProjectsList = await LocalProjectDB.listProjects();
+    updateProjectsBadge();
+    let lastId = '';
+    try { lastId = localStorage.getItem('reelcraft_last_project_id') || ''; } catch {}
+    const target = state.savedProjectsList.find(p => p.id === lastId) || state.savedProjectsList[0];
+    if (target) {
+      await openSavedProject(target.id);
+    } else {
+      newBlankProject(true);
+    }
+  })();
 })();
 </script>
 </body>
