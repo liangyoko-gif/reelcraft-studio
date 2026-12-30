@@ -315,7 +315,7 @@
           <video id="compare-video" controls muted playsinline style="display:none;max-width:100%;max-height:270px;border-radius:9px;border:1px solid var(--border-hi);object-fit:cover"></video>
           <select id="compare-select" class="select" style="padding:4px 6px;font-size:11px"></select>
         </div>
-        <video id="source-video" playsinline preload="auto" style="display:none"></video>
+        <video id="source-video" playsinline webkit-playsinline preload="auto" style="position:fixed;left:-9999px;top:0;width:2px;height:2px;opacity:0.01;pointer-events:none"></video>
         <audio id="custom-music-el" preload="auto" loop style="display:none"></audio>
         <audio id="voiceover-el" preload="auto" style="display:none"></audio>
       </div>
@@ -941,7 +941,23 @@
       }
     }
 
-    return { ensure, applyMixer, updateAutoDuck, exportStream, connectElement, playSfx, startMusic, stopMusic, resetSfx, syncSfx, toggleVoiceoverRecord };
+    function getVoiceBus() { ensure(); return voiceG; }
+    function getVoBus() { ensure(); return voG; }
+    function getMusicBus() { ensure(); return musicG; }
+
+    async function decodeToAudioBuffer(blobOrUrl) {
+      const c = ensure(); if (!c || !blobOrUrl) return null;
+      try {
+        const ab = blobOrUrl instanceof Blob
+          ? await blobOrUrl.arrayBuffer()
+          : await (await fetch(blobOrUrl)).arrayBuffer();
+        return await c.decodeAudioData(ab.slice(0));
+      } catch {
+        return null;
+      }
+    }
+
+    return { ensure, applyMixer, updateAutoDuck, exportStream, connectElement, playSfx, startMusic, stopMusic, resetSfx, syncSfx, toggleVoiceoverRecord, getVoiceBus, getVoBus, getMusicBus, decodeToAudioBuffer };
   })();
 
   /* =========================================================================
@@ -2426,7 +2442,7 @@
       drafts: state.drafts,
       activeDraftId: state.activeDraftId,
       audio: { ...state.audio, customMusicUrl: null, voUrl: null, isRecordingVo: false },
-      mediaManifest: state.media.map(({ objectUrl: _u, blob: _b, ...rest }) => rest),
+      mediaManifest: state.media.map(({ objectUrl: _u, blob: _b, cachedAudioBuffer: _ab, ...rest }) => rest),
       thumbnailUrl: state.media.find(m => m.folder === 'raw')?.thumbnailUrl || state.media[0]?.thumbnailUrl || '',
       totalDurationSec: state.clips.length ? totalDuration() : 0,
       rawCount: state.media.filter(m => m.folder === 'raw').length,
@@ -2752,50 +2768,143 @@
   async function renderToExportsFolder() {
     if (state.exporting) return;
     if (!state.clips.length) { flashToast('Load or stitch at least 1 clip onto the timeline before rendering!'); return; }
+
+    // Unlock Web Audio synchronously inside the user's tap gesture (mandatory for iPad/iOS!)
+    const wasMuted = state.muted;
+    state.muted = false;
+    const audioCtx = AudioEngine.ensure();
+    AudioEngine.applyMixer();
+
     state.playing = false; AudioEngine.stopMusic(); srcVideo.pause();
-    state.exporting = true; state.exportPct = 2; state.exportStatus = 'Starting native browser encoder...';
+    state.exporting = true; state.exportPct = 2; state.exportStatus = 'Decoding real voice audio tracks for export...';
     let aborted = false; state.exportAbort = () => { aborted = true; }; renderMain();
+
+    const scheduledNodes = [];
+    const vEl = document.createElement('video');
+    vEl.playsInline = true;
+    vEl.setAttribute('webkit-playsinline', '');
+    vEl.muted = true; // Muted video guarantees smooth iPadOS frame playback while AudioBufferSourceNode delivers crisp voice audio!
+    vEl.style.cssText = 'position:fixed;left:-9999px;top:0;width:2px;height:2px;opacity:0.01;pointer-events:none';
+    document.body.appendChild(vEl);
+
     try {
       const dur = totalDuration(), { w, h } = getRes(state.aspectRatio, true);
       const canvas = document.createElement('canvas'); canvas.width = w; canvas.height = h;
       const ctx = canvas.getContext('2d');
-      const vEl = document.createElement('video');
-      vEl.playsInline = true;
-      let activeMediaId = '';
 
-      const switchExportClip = async (clip) => {
+      // 1. Decode real audio buffers for every unique raw video on the timeline (works 100% on iPad Safari/Chrome!)
+      const decodedClipBuffers = new Map();
+      const uniqueIds = [...new Set(state.clips.map(c => c.mediaId))];
+      for (let i = 0; i < uniqueIds.length; i++) {
+        if (aborted) throw new Error('Render cancelled');
+        const med = state.media.find(m => m.id === uniqueIds[i]);
+        if (med && !med.isSyntheticSample && (med.blob || med.objectUrl)) {
+          state.exportStatus = `Preparing voice audio (${i + 1}/${uniqueIds.length})...`;
+          renderMain();
+          if (!med.cachedAudioBuffer) {
+            med.cachedAudioBuffer = await AudioEngine.decodeToAudioBuffer(med.blob || med.objectUrl);
+          }
+          if (med.cachedAudioBuffer) decodedClipBuffers.set(med.id, med.cachedAudioBuffer);
+        }
+      }
+
+      // Decode optional Mic Voiceover & Custom MP3 into AudioBuffers too
+      const voBuf = state.audio.voUrl ? await AudioEngine.decodeToAudioBuffer(state.audio.voUrl) : null;
+      const customMusicBuf = state.audio.customMusicUrl ? await AudioEngine.decodeToAudioBuffer(state.audio.customMusicUrl) : null;
+
+      // Fallback: if decodeAudioData couldn't decode a real video (e.g. very large file), route <video> directly to voice bus
+      const hasUndecodedRealClip = state.clips.some(c => {
+        const med = state.media.find(m => m.id === c.mediaId);
+        return med && !med.isSyntheticSample && (med.blob || med.objectUrl) && !decodedClipBuffers.has(med.id);
+      });
+      if (hasUndecodedRealClip) {
+        AudioEngine.connectElement(vEl, 'voice');
+      }
+
+      let activeMediaId = '';
+      const loadExportClip = async (clip) => {
         const med = state.media.find(m => m.id === clip.mediaId);
         if (!med || med.isSyntheticSample || !med.objectUrl) return false;
         if (activeMediaId !== med.id) {
           activeMediaId = med.id;
           vEl.src = med.objectUrl;
           await new Promise(r => { vEl.onloadeddata = r; vEl.onerror = r; setTimeout(r, 1200); });
-          AudioEngine.connectElement(vEl, 'voice');
         }
         return true;
       };
+      const firstReal = await loadExportClip(state.clips[0]);
 
-      const firstReal = await switchExportClip(state.clips[0]);
-      const voEl = document.getElementById('voiceover-el');
-      if (state.audio.voUrl && voEl) { voEl.src = state.audio.voUrl; AudioEngine.connectElement(voEl, 'vo'); voEl.currentTime = 0; voEl.play().catch(() => {}); }
-
+      // 2. Setup MediaRecorder with Canvas video + Web Audio mixed stream
       const cands = [
-        { mime: 'video/mp4;codecs=avc1.42E01E,mp4a.40.2', ext: 'mp4', lbl: 'MP4 (H.264)' },
+        { mime: 'video/mp4;codecs=avc1.42E01E,mp4a.40.2', ext: 'mp4', lbl: 'MP4 (H.264/AAC)' },
         { mime: 'video/mp4', ext: 'mp4', lbl: 'MP4 (Native)' },
-        { mime: 'video/webm;codecs=vp9,opus', ext: 'webm', lbl: 'WebM (VP9)' },
+        { mime: 'video/webm;codecs=vp9,opus', ext: 'webm', lbl: 'WebM (VP9/Opus)' },
         { mime: 'video/webm', ext: 'webm', lbl: 'WebM' },
       ];
       const ch = cands.find(c => typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(c.mime)) || cands[3];
       const stream = new MediaStream();
       canvas.captureStream(30).getVideoTracks().forEach(t => stream.addTrack(t));
-      const aStr = AudioEngine.exportStream(); if (aStr) aStr.getAudioTracks().forEach(t => stream.addTrack(t));
+      const aStr = AudioEngine.exportStream();
+      if (aStr) aStr.getAudioTracks().forEach(t => stream.addTrack(t));
       const rec = new MediaRecorder(stream, { mimeType: ch.mime, videoBitsPerSecond: 4400000 });
       const chunks = []; rec.ondataavailable = e => { if (e.data?.size) chunks.push(e.data); };
+
+      const stopScheduledAudio = () => {
+        AudioEngine.stopMusic();
+        scheduledNodes.forEach(n => { try { n.stop(); } catch {} });
+        vEl.pause();
+        vEl.remove();
+      };
+
       const doneBlob = new Promise((res, rej) => {
-        rec.onstop = () => { AudioEngine.stopMusic(); vEl.pause(); if (voEl) voEl.pause(); res(new Blob(chunks, { type: ch.mime })); };
-        rec.onerror = () => rej(new Error('Encoder error'));
+        rec.onstop = () => { stopScheduledAudio(); res(new Blob(chunks, { type: ch.mime })); };
+        rec.onerror = () => { stopScheduledAudio(); rej(new Error('Encoder error')); };
       });
-      AudioEngine.resetSfx(); AudioEngine.startMusic(); rec.start(200);
+
+      // 3. Schedule sample-accurate voice AudioBufferSourceNodes for every stitched clip!
+      AudioEngine.resetSfx();
+      if (audioCtx) {
+        if (audioCtx.state === 'suspended') await audioCtx.resume().catch(() => {});
+        const baseT = audioCtx.currentTime + 0.05;
+        const voiceBus = AudioEngine.getVoiceBus();
+        const voBus = AudioEngine.getVoBus();
+        const musicBus = AudioEngine.getMusicBus();
+        if (voiceBus) voiceBus.gain.setValueAtTime(state.audio.voiceVolume, audioCtx.currentTime);
+        if (voBus) voBus.gain.setValueAtTime(state.audio.voVolume, audioCtx.currentTime);
+
+        for (const clip of state.clips) {
+          const ab = decodedClipBuffers.get(clip.mediaId);
+          if (!ab || !voiceBus) continue;
+          const clipDur = Math.max(0.05, Math.min(clip.trimEndSec - clip.trimStartSec, ab.duration - clip.trimStartSec));
+          if (clipDur <= 0.05) continue;
+          const srcNode = audioCtx.createBufferSource();
+          srcNode.buffer = ab;
+          srcNode.connect(voiceBus);
+          srcNode.start(baseT + clip.timelineStartSec, Math.max(0, clip.trimStartSec), clipDur);
+          scheduledNodes.push(srcNode);
+        }
+
+        if (voBuf && voBus) {
+          const voNode = audioCtx.createBufferSource();
+          voNode.buffer = voBuf;
+          voNode.connect(voBus);
+          voNode.start(baseT, 0, Math.min(dur, voBuf.duration));
+          scheduledNodes.push(voNode);
+        }
+
+        if (customMusicBuf && musicBus) {
+          const mNode = audioCtx.createBufferSource();
+          mNode.buffer = customMusicBuf;
+          mNode.loop = true;
+          mNode.connect(musicBus);
+          mNode.start(baseT, 0, dur);
+          scheduledNodes.push(mNode);
+        } else {
+          AudioEngine.startMusic();
+        }
+      }
+
+      rec.start(200);
       const t0 = performance.now();
       await new Promise((res, rej) => {
         const tick = () => {
@@ -2806,7 +2915,8 @@
           const med = ac ? state.media.find(m => m.id === ac.mediaId) : null;
           const useSample = !med || Boolean(med.isSyntheticSample) || !med.objectUrl;
           if (!useSample && med) {
-            if (activeMediaId !== med.id) { activeMediaId = med.id; vEl.src = med.objectUrl; AudioEngine.connectElement(vEl, 'voice'); }
+            if (activeMediaId !== med.id) { activeMediaId = med.id; vEl.src = med.objectUrl; }
+            vEl.muted = decodedClipBuffers.has(med.id);
             const vt = ac.trimStartSec + Math.max(0, el - ac.timelineStartSec);
             if (Math.abs(vEl.currentTime - vt) > 0.26) vEl.currentTime = vt;
             if (vEl.paused) vEl.play().catch(() => {});
@@ -2816,7 +2926,9 @@
           renderFrame(ctx, w, h, el, useSample && !firstReal ? null : vEl, useSample);
           const pct = Math.min(96, Math.round((el / dur) * 96));
           if (pct !== state.exportPct) {
-            state.exportPct = pct; state.exportStatus = `Rendering ${el.toFixed(1)}s / ${dur.toFixed(1)}s...`;
+            state.exportPct = pct;
+            const vTag = decodedClipBuffers.size ? ` · Voice Audio ✓` : '';
+            state.exportStatus = `Rendering ${el.toFixed(1)}s / ${dur.toFixed(1)}s${vTag}...`;
             const f = document.getElementById('exp-fill'), tx = document.getElementById('exp-txt'), n = document.getElementById('exp-pct');
             if (f) f.style.width = pct + '%'; if (tx) tx.textContent = state.exportStatus; if (n) n.textContent = pct + '%';
           }
@@ -2827,10 +2939,16 @@
       const blob = await doneBlob;
       const slug = state.projectName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'reelcraft-export';
       state.exports.unshift({ id: 'exp_' + Date.now(), name: `${slug}-${state.aspectRatio.replace(':','x')}.${ch.ext}`, sizeBytes: blob.size, durationSec: dur, resLabel: `${w}×${h} · ${ch.lbl}`, objectUrl: URL.createObjectURL(blob) });
-      state.exportPct = 100; state.exportStatus = 'Saved to /exports — preview before downloading!';
-      flashToast('Render saved to /exports!');
-    } catch (e) { state.exportStatus = e?.message || 'Stopped'; }
-    finally { state.exporting = false; state.exportAbort = null; renderAll(); }
+      state.exportPct = 100; state.exportStatus = 'Saved to /exports with audio — preview before downloading!';
+      flashToast('Render saved to /exports with sound!');
+    } catch (e) {
+      vEl.remove();
+      state.exportStatus = e?.message || 'Stopped';
+    } finally {
+      state.muted = wasMuted;
+      AudioEngine.applyMixer();
+      state.exporting = false; state.exportAbort = null; renderAll();
+    }
   }
 
   /* =========================================================================
@@ -2921,9 +3039,24 @@
   function startPlaybackLoop() {
     if (rafId) cancelAnimationFrame(rafId);
     lastMs = performance.now();
+    AudioEngine.ensure();
     AudioEngine.startMusic();
+
+    // Start real <video> natively & synchronously inside the Play tap gesture (prevents iPadOS WebKit silence!)
+    const firstClip = state.clips.find(c => state.timeSec >= c.timelineStartSec && state.timeSec <= c.timelineStartSec + (c.trimEndSec - c.trimStartSec)) || state.clips[0];
+    const firstMed = firstClip ? state.media.find(m => m.id === firstClip.mediaId) : null;
+    if (firstMed && !firstMed.isSyntheticSample && firstMed.objectUrl) {
+      if (srcVideo.src !== firstMed.objectUrl) srcVideo.src = firstMed.objectUrl;
+      srcVideo.muted = state.muted;
+      srcVideo.volume = Math.max(0, Math.min(1, state.audio.voiceVolume));
+      const vt0 = firstClip.trimStartSec + Math.max(0, state.timeSec - firstClip.timelineStartSec);
+      if (Math.abs(srcVideo.currentTime - vt0) > 0.2) srcVideo.currentTime = vt0;
+      srcVideo.play().catch(() => {});
+    }
+
     const voEl = document.getElementById('voiceover-el');
-    if (state.audio.voUrl && voEl) { voEl.src = state.audio.voUrl; AudioEngine.connectElement(voEl, 'vo'); voEl.currentTime = state.timeSec; voEl.play().catch(() => {}); }
+    if (state.audio.voUrl && voEl) { voEl.src = state.audio.voUrl; voEl.muted = state.muted; voEl.volume = Math.min(1, state.audio.voVolume); voEl.currentTime = state.timeSec; voEl.play().catch(() => {}); }
+
     const tick = now => {
       if (!state.playing) return;
       const dt = Math.min(0.1, (now - lastMs) / 1000); lastMs = now;
@@ -2931,13 +3064,13 @@
       state.timeSec += dt;
       if (state.timeSec >= dur) { state.timeSec = 0; AudioEngine.resetSfx(); if (voEl && state.audio.voUrl) { voEl.currentTime = 0; voEl.play().catch(() => {}); } }
 
-      // Real <video> playback & seamless jump-cut skipping across trimmed segments
+      // Native <video> audio + seamless jump-cut skipping across trimmed segments (no createMediaElementSource lock!)
       const clip = state.clips.find(c => state.timeSec >= c.timelineStartSec && state.timeSec <= c.timelineStartSec + (c.trimEndSec - c.trimStartSec)) || state.clips[0];
       const med = clip ? state.media.find(m => m.id === clip.mediaId) : null;
       if (med && !med.isSyntheticSample && med.objectUrl) {
         if (srcVideo.src !== med.objectUrl) srcVideo.src = med.objectUrl;
-        AudioEngine.connectElement(srcVideo, 'voice');
         srcVideo.muted = state.muted;
+        srcVideo.volume = Math.max(0, Math.min(1, state.audio.voiceVolume));
         const targetVt = clip.trimStartSec + Math.max(0, state.timeSec - clip.timelineStartSec);
         if (Math.abs(srcVideo.currentTime - targetVt) > 0.24) {
           srcVideo.currentTime = targetVt;
@@ -3485,7 +3618,16 @@
   document.getElementById('btn-rewind').onclick = () => { state.timeSec = 0; AudioEngine.resetSfx(); renderMain(); drawStageNow(); };
   scrubber.oninput = () => { state.playing = false; AudioEngine.stopMusic(); srcVideo.pause(); state.timeSec = parseFloat(scrubber.value); AudioEngine.resetSfx(); drawStageNow(); };
   document.getElementById('btn-cutout').onclick = () => { state.cutoutOn = !state.cutoutOn; drawStageNow(); };
-  document.getElementById('btn-mute').onclick = () => { state.muted = !state.muted; AudioEngine.applyMixer(); if (state.muted) AudioEngine.stopMusic(); else if (state.playing) AudioEngine.startMusic(); drawStageNow(); };
+  document.getElementById('btn-mute').onclick = () => {
+    state.muted = !state.muted;
+    srcVideo.muted = state.muted;
+    const vo = document.getElementById('voiceover-el');
+    if (vo) vo.muted = state.muted;
+    AudioEngine.applyMixer();
+    if (state.muted) AudioEngine.stopMusic();
+    else if (state.playing) AudioEngine.startMusic();
+    drawStageNow();
+  };
   document.getElementById('btn-compare').onclick = () => { const refs = state.media.filter(m => m.folder === 'reference'); state.compareRefId = state.compareRefId ? null : (refs[0]?.id || null); drawStageNow(); };
   document.getElementById('compare-select').onchange = e => { state.compareRefId = e.target.value; drawStageNow(); };
   document.getElementById('btn-privacy').onclick = () => openConfirm({
