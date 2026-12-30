@@ -308,6 +308,7 @@
         <canvas id="stage-canvas" width="450" height="800"></canvas>
         <div id="compare-pane" class="compare-box" style="display:none">
           <img id="compare-img" alt="Reference reel comparison" />
+          <video id="compare-video" controls muted playsinline style="display:none;max-width:100%;max-height:270px;border-radius:9px;border:1px solid var(--border-hi);object-fit:cover"></video>
           <select id="compare-select" class="select" style="padding:4px 6px;font-size:11px"></select>
         </div>
         <video id="source-video" playsinline preload="auto" style="display:none"></video>
@@ -503,6 +504,15 @@
       text: 'Upgraded to the All-in-One Creator Pack ($0 · 100% Local). Try commands like "add 35mm film grain + light leak", "rolling counter to $250,000", "Apple Notes checklist on beat 3", "50/50 split screen", "Hormozi emoji captions", or "play upbeat house at 124 BPM"!',
       actions: [],
     }],
+    silenceCfg: { threshold: 0.06, minPauseSec: 0.45, padSec: 0.08 },
+    speech: {
+      modelLoaded: false,
+      transcribing: false,
+      progressPct: 0,
+      status: '',
+      language: 'auto', // auto | english | chinese | malay
+      maxSec: 90,
+    },
     exporting: false, exportPct: 0, exportStatus: '', exportAbort: null,
   };
 
@@ -1756,8 +1766,418 @@
   }
 
   /* =========================================================================
-   * 6. MEDIA INGESTION & IN-BROWSER EXPORT (WITH 3-CHANNEL AUDIO MIX)
+   * 6. MEDIA INGESTION, REAL AUDIO SILENCE SCANNER, OFFLINE WHISPER & EXPORT
    * ========================================================================= */
+  function extractColorsFromCanvas(c) {
+    try {
+      const x = c.getContext('2d', { willReadFrequently: true });
+      const d = x.getImageData(0, 0, c.width, c.height).data;
+      const map = new Map();
+      const step = Math.max(1, Math.floor((c.width * c.height) / 1400));
+      for (let i = 0; i < d.length; i += step * 4) {
+        if (d[i + 3] < 180) continue;
+        const k = `${Math.floor(d[i] / 40)}-${Math.floor(d[i + 1] / 40)}-${Math.floor(d[i + 2] / 40)}`;
+        const cur = map.get(k) || { r: 0, g: 0, b: 0, n: 0 };
+        cur.r += d[i]; cur.g += d[i + 1]; cur.b += d[i + 2]; cur.n++;
+        map.set(k, cur);
+      }
+      const hex = (r, g, b) => '#' + [r, g, b].map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('');
+      const cols = [...map.values()].sort((a, b) => b.n - a.n).slice(0, 4).map(v => hex(v.r / v.n, v.g / v.n, v.b / v.n));
+      return cols.length ? cols : ['#f59e0b', '#faf8f5', '#18181b'];
+    } catch { return ['#f59e0b', '#faf8f5', '#18181b']; }
+  }
+
+  /**
+   * Decodes real audio from an uploaded File/Blob (0 MB downloads, 100% browser-native)
+   * to compute an authentic RMS waveform and detect silent gaps for auto jump-cutting.
+   */
+  async function analyzeAudioForItem(item, threshold = state.silenceCfg.threshold, minPauseSec = state.silenceCfg.minPauseSec) {
+    if (!item || item.isSyntheticSample || (!item.blob && !item.objectUrl)) {
+      return { waveform: item?.waveform || [], silentRanges: item?.silentRanges || [] };
+    }
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return { waveform: item.waveform || [], silentRanges: [] };
+      const buf = item.blob ? await item.blob.arrayBuffer() : await (await fetch(item.objectUrl)).arrayBuffer();
+      const ctx = new AC();
+      const decoded = await ctx.decodeAudioData(buf.slice(0));
+      const ch = decoded.getChannelData(0);
+      const total = ch.length, sr = decoded.sampleRate, dur = decoded.duration;
+      await ctx.close();
+
+      const bins = 96, block = Math.max(1, Math.floor(total / bins));
+      const rawWf = []; let maxRms = 0.001;
+      for (let i = 0; i < bins; i++) {
+        let sum = 0, cnt = 0;
+        const st = i * block, en = Math.min(total, st + block), stride = Math.max(1, Math.floor((en - st) / 256));
+        for (let j = st; j < en; j += stride) { sum += ch[j] * ch[j]; cnt++; }
+        const rms = Math.sqrt(sum / Math.max(1, cnt));
+        if (rms > maxRms) maxRms = rms;
+        rawWf.push(rms);
+      }
+      const waveform = rawWf.map(v => Number(Math.min(1, v / maxRms).toFixed(3)));
+
+      // 80ms energy windows for accurate speech/silence boundary detection
+      const winSamples = Math.max(1, Math.floor(sr * 0.08));
+      const pad = state.silenceCfg.padSec || 0.08;
+      const silentRanges = [];
+      let sStart = null;
+      for (let off = 0; off < total; off += winSamples) {
+        let sum = 0, cnt = 0;
+        const en = Math.min(total, off + winSamples), stride = Math.max(1, Math.floor((en - off) / 96));
+        for (let j = off; j < en; j += stride) { sum += ch[j] * ch[j]; cnt++; }
+        const normRms = Math.sqrt(sum / Math.max(1, cnt)) / maxRms;
+        const t = (off / total) * dur;
+        if (normRms < threshold) {
+          if (sStart === null) sStart = t;
+        } else if (sStart !== null) {
+          if (t - sStart >= minPauseSec) {
+            const cutS = Number((sStart + pad).toFixed(2));
+            const cutE = Number((t - pad).toFixed(2));
+            if (cutE - cutS >= 0.18) silentRanges.push({ startSec: cutS, endSec: cutE });
+          }
+          sStart = null;
+        }
+      }
+      if (sStart !== null && dur - sStart >= minPauseSec) {
+        const cutS = Number((sStart + pad).toFixed(2));
+        if (dur - cutS >= 0.18) silentRanges.push({ startSec: cutS, endSec: Number(dur.toFixed(2)) });
+      }
+      item.waveform = waveform;
+      item.silentRanges = silentRanges;
+      item.audioAnalyzed = true;
+      return { waveform, silentRanges };
+    } catch {
+      return { waveform: item.waveform || [], silentRanges: item.silentRanges || [] };
+    }
+  }
+
+  /**
+   * Scans real audio on all active timeline clips (with current Sensitivity & Min Pause)
+   * and auto-cuts every silent pause cleanly out of the timeline.
+   */
+  async function scanAndAutoCutSilences() {
+    if (!state.clips.length) { flashToast('Load a raw video onto the timeline first!'); return; }
+    state.speech.status = 'Scanning real audio track for silent pauses...';
+    renderMain();
+
+    const uniqueMediaIds = [...new Set(state.clips.map(c => c.mediaId))];
+    for (const mid of uniqueMediaIds) {
+      const m = state.media.find(x => x.id === mid);
+      if (m && !m.isSyntheticSample) {
+        await analyzeAudioForItem(m, state.silenceCfg.threshold, state.silenceCfg.minPauseSec);
+      }
+    }
+
+    // Re-expand single-source clips before re-cutting if user re-tunes sensitivity
+    const r = trimSilences();
+    state.speech.status = '';
+    if (r.cuts > 0) {
+      // Refit captions/beats within the new tighter duration
+      const newDur = totalDuration();
+      state.timeSec = Math.min(state.timeSec, newDur);
+      flashToast(`Auto-cut ${r.cuts} silent pause(s) (−${r.rem}s dead air removed)!`);
+    } else {
+      flashToast('No silent pauses found — try raising Silence Sensitivity slightly.');
+    }
+    renderAll();
+  }
+
+  /**
+   * Cuts a specific timeline time range [cutStart, cutEnd] out of the video clips
+   * (used by Text-Based Editing: delete a spoken line -> jump-cuts it from the video!).
+   */
+  function cutTimeRangeFromTimeline(cutStart, cutEnd, label = 'Cut spoken line') {
+    const cutDur = Math.max(0, cutEnd - cutStart);
+    if (cutDur < 0.08) return;
+    pushUndo(label);
+    const nextClips = [];
+    let cursor = 0;
+
+    for (const c of state.clips) {
+      const cStart = c.timelineStartSec;
+      const cEnd = c.timelineStartSec + (c.trimEndSec - c.trimStartSec);
+      if (cEnd <= cutStart + 0.02 || cStart >= cutEnd - 0.02) {
+        const dur = c.trimEndSec - c.trimStartSec;
+        nextClips.push({ ...c, timelineStartSec: Number(cursor.toFixed(2)) });
+        cursor += dur;
+        continue;
+      }
+      // Keep left part before cutStart
+      if (cutStart > cStart + 0.1) {
+        const leftDur = cutStart - cStart;
+        nextClips.push({
+          ...c, id: c.id + '_L_' + Date.now(),
+          trimEndSec: Number((c.trimStartSec + leftDur).toFixed(2)),
+          timelineStartSec: Number(cursor.toFixed(2)),
+        });
+        cursor += leftDur;
+      }
+      // Keep right part after cutEnd
+      if (cEnd > cutEnd + 0.1) {
+        const skipFromClip = cutEnd - cStart;
+        const rightDur = cEnd - cutEnd;
+        nextClips.push({
+          ...c, id: c.id + '_R_' + Date.now(),
+          trimStartSec: Number((c.trimStartSec + skipFromClip).toFixed(2)),
+          timelineStartSec: Number(cursor.toFixed(2)),
+        });
+        cursor += rightDur;
+      }
+    }
+
+    if (nextClips.length) state.clips = nextClips;
+
+    // Shift remaining captions & beats after the cut earlier by cutDur
+    state.captions = state.captions
+      .filter(cap => !(cap.startSec >= cutStart - 0.05 && cap.endSec <= cutEnd + 0.05))
+      .map(cap => {
+        if (cap.startSec >= cutEnd - 0.05) {
+          const ns = Math.max(0, Number((cap.startSec - cutDur).toFixed(2)));
+          const ne = Math.max(ns + 0.2, Number((cap.endSec - cutDur).toFixed(2)));
+          return { ...cap, startSec: ns, endSec: ne, words: buildWords(cap.text, ns, ne) };
+        }
+        return cap;
+      });
+
+    syncFromBeats();
+    flashToast(`Jump-cut ${cutDur.toFixed(1)}s out of video timeline!`);
+    renderAll();
+  }
+
+  /**
+   * Auto-builds Storyboard beats & emphasis zooms directly from the real detected spoken transcript!
+   */
+  function buildStoryboardFromTranscript() {
+    if (!state.captions.length) { flashToast('Run Auto-Transcribe first so we know what they say!'); return; }
+    pushUndo('Build Storyboard from Speech');
+    const caps = state.captions;
+    const total = totalDuration();
+    const groups = Math.min(6, Math.max(3, Math.ceil(caps.length / 2)));
+    const perGroup = Math.max(1, Math.ceil(caps.length / groups));
+    const beats = [];
+
+    for (let g = 0; g < groups; g++) {
+      const slice = caps.slice(g * perGroup, (g + 1) * perGroup);
+      if (!slice.length) continue;
+      const startSec = g === 0 ? 0 : slice[0].startSec;
+      const endSec = g === groups - 1 ? total : slice[slice.length - 1].endSec;
+      const joined = slice.map(s => s.text).join(' ').trim();
+      const shortHook = joined.split(/\s+/).slice(0, 4).join(' ');
+      const money = joined.match(/\$[\d,]+k?|RM\s?[\d,]+/i);
+      const numMatch = joined.match(/\b\d+[kKmM%]?\b/);
+
+      if (g === 0) {
+        beats.push({
+          id: 'sb_t_' + g + '_' + Date.now(), index: g + 1, startSec, endSec,
+          label: `Beat 1 · Spoken Hook`,
+          visualNote: `Cover title pulled from opening speech: "${shortHook}"`,
+          animationNote: money || numMatch ? 'Rolling counter + cha-ching.' : 'Editorial cover hook.',
+          zoomNote: 'Cover frame (1.00x).',
+          overlayType: money || numMatch ? 'rolling-counter' : 'hook-stat',
+          overlayText: money ? money[0] : shortHook.toUpperCase(),
+          overlaySubtext: 'AUTO-DETECTED HOOK', overlayAnimation: 'fade-block',
+          behindSubject: false, zoomScale: 1.0, transition: 'none', brollMediaId: '', brollStyle: 'macos-window', changeRequest: '', status: 'pending',
+        });
+      } else if (g === groups - 1) {
+        beats.push({
+          id: 'sb_t_' + g + '_' + Date.now(), index: g + 1, startSec, endSec,
+          label: `Beat ${g + 1} · Spoken Outro`,
+          visualNote: `Closing highlight from speech: "${shortHook}"`,
+          animationNote: 'Film dissolve + yellow highlighter.',
+          zoomNote: 'Wide frame (1.00x).',
+          overlayType: 'highlighter-note', overlayText: shortHook.toUpperCase(),
+          overlaySubtext: state.brand.name, overlayAnimation: 'slide-up',
+          behindSubject: false, zoomScale: 1.0, transition: 'dissolve', brollMediaId: '', brollStyle: 'clean-card', changeRequest: '', status: 'pending',
+        });
+      } else if (g % 2 === 1) {
+        beats.push({
+          id: 'sb_t_' + g + '_' + Date.now(), index: g + 1, startSec, endSec,
+          label: `Beat ${g + 1} · Key Point Punch-In`,
+          visualNote: `Emphasis callout on "${shortHook}"`,
+          animationNote: 'Whip-pan + callout card.',
+          zoomNote: `Punch-in ${fmt(startSec)}–${fmt(endSec)} (1.15x).`,
+          overlayType: 'callout-card', overlayText: shortHook,
+          overlaySubtext: 'Detected from speech', overlayAnimation: 'pop-spring',
+          behindSubject: false, zoomScale: 1.15, transition: 'whip-pan', brollMediaId: '', brollStyle: 'macos-window', changeRequest: '', status: 'pending',
+        });
+      } else {
+        beats.push({
+          id: 'sb_t_' + g + '_' + Date.now(), index: g + 1, startSec, endSec,
+          label: `Beat ${g + 1} · Depth Highlight`,
+          visualNote: `Key spoken phrase behind speaker: "${shortHook}"`,
+          animationNote: 'Light-leak + depth title.',
+          zoomNote: 'Push-in (1.08x).',
+          overlayType: 'text-behind', overlayText: joined.split(/\s+/).slice(0, 2).join(' ').toUpperCase(),
+          overlaySubtext: 'KEY MOMENT', overlayAnimation: 'slide-up',
+          behindSubject: true, zoomScale: 1.08, transition: 'light-leak', brollMediaId: '', brollStyle: 'macos-window', changeRequest: '', status: 'pending',
+        });
+      }
+    }
+
+    state.beats = beats;
+    syncFromBeats();
+    const nextVer = state.drafts.reduce((m, d) => Math.max(m, d.version), 0) + 1;
+    const d = { id: 'd' + nextVer + '_' + Date.now(), version: nextVer, beats: structuredClone(beats) };
+    state.drafts.push(d); state.activeDraftId = d.id;
+    state.tab = 'storyboard';
+    flashToast(`Built Draft ${nextVer} (${beats.length} beats) directly from what they said!`);
+    renderAll();
+  }
+
+  /**
+   * Decodes the active timeline video's audio into 16kHz mono Float32Array for local Whisper AI.
+   */
+  async function extract16kMonoAudioFromActiveTimeline(maxSec = 90) {
+    const clip = state.clips[0];
+    if (!clip) throw new Error('Load a video onto the timeline first.');
+    const med = state.media.find(m => m.id === clip.mediaId);
+    if (!med || med.isSyntheticSample) throw new Error('Upload a real video in /raw to transcribe real speech.');
+    const buf = med.blob ? await med.blob.arrayBuffer() : await (await fetch(med.objectUrl)).arrayBuffer();
+    const AC = window.AudioContext || window.webkitAudioContext;
+    const ctx = new AC();
+    const decoded = await ctx.decodeAudioData(buf.slice(0));
+    await ctx.close();
+
+    const clipDur = Math.min(maxSec, decoded.duration);
+    const targetSr = 16000;
+    const targetLen = Math.max(1, Math.floor(clipDur * targetSr));
+    const offline = new OfflineAudioContext(1, targetLen, targetSr);
+    const src = offline.createBufferSource();
+    src.buffer = decoded;
+    src.connect(offline.destination);
+    src.start(0, clip.trimStartSec, Math.min(clipDur, Math.max(0.5, decoded.duration - clip.trimStartSec)));
+    const rendered = await offline.startRendering();
+    return { audio: rendered.getChannelData(0), offsetSec: clip.trimStartSec, analyzedDur: clipDur };
+  }
+
+  let whisperPipelineInstance = null;
+
+  function requestWhisperTranscription() {
+    if (state.speech.transcribing) return;
+    const clip0 = state.clips[0];
+    const med = clip0 ? state.media.find(m => m.id === clip0.mediaId) : null;
+    if (!med || med.isSyntheticSample) {
+      flashToast('First load one of your real uploaded videos from /raw onto the timeline!');
+      return;
+    }
+
+    if (state.speech.modelLoaded && whisperPipelineInstance) {
+      void runWhisperTranscription();
+      return;
+    }
+
+    // Check Before Downloading Gate!
+    openConfirm({
+      badge: 'Check Before Downloading · $0 Open-Source AI',
+      title: 'Load Free Offline Whisper Speech AI (~40 MB)?',
+      desc: 'To auto-detect what people say in your video without any cloud server or API cost, your browser will cache the open-source Whisper Tiny model once locally. Your video NEVER leaves your device.',
+      specs: [
+        ['AI Model', 'Xenova/whisper-tiny (Multilingual, 99 Languages)'],
+        ['One-Time Cache Size', '~40 MB (cached locally in browser)'],
+        ['Cost & Account', '$0.00 Forever · Zero API Keys · Zero Billing'],
+        ['Privacy', '100% On-Device (Video is never uploaded)'],
+        ['Clip Window', `First ${Math.min(state.speech.maxSec, Math.round(med.durationSec))}s of ${med.name}`],
+      ],
+      confirmLabel: 'Load Whisper & Transcribe (~40 MB)',
+      onConfirm: () => { void runWhisperTranscription(); },
+    });
+  }
+
+  async function runWhisperTranscription() {
+    state.speech.transcribing = true;
+    state.speech.progressPct = 5;
+    state.speech.status = 'Loading open-source Transformers.js Whisper engine...';
+    renderMain();
+
+    try {
+      if (!whisperPipelineInstance) {
+        const mod = await import('https://cdn.jsdelivr.net/npm/@xenova/transformers@2.17.2');
+        mod.env.allowLocalModels = false;
+        // Force single-threaded WASM for 100% compatibility with GitHub Pages & iPadOS Safari
+        if (mod.env.backends?.onnx?.wasm) {
+          mod.env.backends.onnx.wasm.numThreads = 1;
+        }
+        whisperPipelineInstance = await mod.pipeline(
+          'automatic-speech-recognition',
+          'Xenova/whisper-tiny',
+          {
+            quantized: true,
+            progress_callback: info => {
+              if (info?.progress != null) {
+                state.speech.progressPct = Math.min(60, Math.round(info.progress * 0.6));
+                state.speech.status = `Caching Whisper model (${Math.round(info.progress)}%)...`;
+                const el = document.getElementById('sp-status');
+                const bar = document.getElementById('sp-fill');
+                if (el) el.textContent = state.speech.status;
+                if (bar) bar.style.width = state.speech.progressPct + '%';
+              }
+            },
+          }
+        );
+        state.speech.modelLoaded = true;
+      }
+
+      state.speech.progressPct = 66;
+      state.speech.status = 'Decoding & resampling video audio to 16kHz locally...';
+      renderMain();
+
+      const { audio, analyzedDur } = await extract16kMonoAudioFromActiveTimeline(state.speech.maxSec);
+
+      state.speech.progressPct = 76;
+      state.speech.status = `Listening to ${analyzedDur.toFixed(0)}s of speech on-device (this takes a few seconds)...`;
+      renderMain();
+
+      const opts = {
+        chunk_length_s: 30,
+        stride_length_s: 5,
+        return_timestamps: true,
+      };
+      if (state.speech.language !== 'auto') {
+        opts.language = state.speech.language;
+        opts.task = 'transcribe';
+      }
+
+      const out = await whisperPipelineInstance(audio, opts);
+      const chunks = Array.isArray(out?.chunks) && out.chunks.length
+        ? out.chunks
+        : out?.text ? [{ text: out.text, timestamp: [0, analyzedDur] }] : [];
+
+      const nextCaps = [];
+      for (let i = 0; i < chunks.length; i++) {
+        const txt = String(chunks[i].text || '').trim();
+        if (!txt) continue;
+        const ts = chunks[i].timestamp || [0, analyzedDur];
+        const s = Number(Math.max(0, ts[0] ?? 0).toFixed(2));
+        const e = Number(Math.max(s + 0.4, ts[1] ?? Math.min(analyzedDur, s + 3)).toFixed(2));
+        nextCaps.push({
+          id: `wh_${Date.now()}_${i}`,
+          startSec: s,
+          endSec: e,
+          text: txt,
+          isFiller: /\b(um+|uh+|er+|ah+|like|you know)\b/i.test(txt),
+          words: buildWords(txt, s, e),
+        });
+      }
+
+      if (nextCaps.length) {
+        pushUndo('Whisper Auto-Transcribe');
+        state.captions = nextCaps;
+        state.subTool = 'captions';
+        flashToast(`Detected ${nextCaps.length} spoken lines! Tap "✂ Cut" on any line to jump-cut it.`);
+      } else {
+        flashToast('No clear speech detected in that segment — try another language or louder clip.');
+      }
+    } catch (err) {
+      flashToast('Whisper transcription failed: ' + (err?.message || 'check network for one-time model load'));
+    } finally {
+      state.speech.transcribing = false;
+      state.speech.progressPct = 0;
+      state.speech.status = '';
+      renderAll();
+    }
+  }
+
   async function ingestFiles(fileList, folder) {
     const files = Array.from(fileList || []);
     for (const file of files) {
@@ -1775,18 +2195,39 @@
         const meta = await new Promise(res => {
           const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.src = url;
           v.onerror = () => res({ dur: 10, w: 1080, h: 1920, thumb: '', cols });
-          v.onloadeddata = () => { v.currentTime = Math.min(0.5, (v.duration || 2) * 0.15); };
+          v.onloadeddata = () => { v.currentTime = Math.min(0.6, (v.duration || 2) * 0.15); };
           v.onseeked = () => {
             const c = document.createElement('canvas'); c.width = 220;
             c.height = Math.max(120, Math.round(220 / ((v.videoWidth || 9) / (v.videoHeight || 16))));
             c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
-            res({ dur: Number((v.duration || 10).toFixed(2)), w: v.videoWidth || 1080, h: v.videoHeight || 1920, thumb: c.toDataURL('image/jpeg', 0.8), cols });
+            res({ dur: Number((v.duration || 10).toFixed(2)), w: v.videoWidth || 1080, h: v.videoHeight || 1920, thumb: c.toDataURL('image/jpeg', 0.8), cols: extractColorsFromCanvas(c) });
           };
         });
-        dur = meta.dur; w = meta.w; h = meta.h; thumb = meta.thumb;
+        dur = meta.dur; w = meta.w; h = meta.h; thumb = meta.thumb; cols = meta.cols;
+      } else if (mime.startsWith('image/')) {
+        const meta = await new Promise(res => {
+          const img = new Image();
+          img.onload = () => {
+            const c = document.createElement('canvas'); c.width = 200;
+            c.height = Math.max(120, Math.round(200 / ((img.naturalWidth || 9) / (img.naturalHeight || 16))));
+            c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+            res({ w: img.naturalWidth, h: img.naturalHeight, thumb: c.toDataURL('image/jpeg', 0.8), cols: extractColorsFromCanvas(c) });
+          };
+          img.onerror = () => res({ w: 1080, h: 1920, thumb: url, cols });
+          img.src = url;
+        });
+        w = meta.w; h = meta.h; thumb = meta.thumb; cols = meta.cols;
       }
-      const item = { id, name: file.name, folder, mimeType: mime, sizeBytes: file.size, durationSec: dur, width: w, height: h, thumbnailUrl: thumb, objectUrl: url, dominantColors: cols, waveform: Array.from({ length: 64 }, (_, i) => Number((0.25 + Math.abs(Math.sin(i * 0.42)) * 0.6).toFixed(2))), silentRanges: [] };
+      const item = {
+        id, name: file.name, folder, mimeType: mime, sizeBytes: file.size, durationSec: dur,
+        width: w, height: h, thumbnailUrl: thumb, objectUrl: url, blob: file,
+        dominantColors: cols, waveform: Array.from({ length: 64 }, () => 0.3), silentRanges: [], audioAnalyzed: false,
+      };
       state.media.unshift(item);
+      // Fast background audio silence scan for videos under 150MB
+      if (folder === 'raw' && mime.startsWith('video/') && file.size < 160 * 1024 * 1024) {
+        analyzeAudioForItem(item).then(() => renderMain());
+      }
       if (folder === 'raw' && mime.startsWith('video/') && state.clips.length === 0) loadRawClip(item);
     }
     flashToast(`Added ${files.length} file(s) locally`); renderAll();
@@ -1794,17 +2235,37 @@
 
   function loadRawClip(item) {
     pushUndo('Load ' + item.name);
+    state.playing = false; AudioEngine.stopMusic(); srcVideo.pause();
     state.clips = [{ id: 'clip_' + Date.now(), mediaId: item.id, mediaName: item.name, trimStartSec: 0, trimEndSec: item.durationSec, timelineStartSec: 0, label: item.name }];
+    state.captions = []; // Clear old sample captions so user sees real captions for their clip
     const d = Math.max(4, item.durationSec), s = d / 4;
     state.beats = [
-      { id: 'b1_' + Date.now(), index: 1, startSec: 0, endSec: Number(s.toFixed(1)), label: 'Beat 1 · Cover Hook', visualNote: 'Rolling cover hook.', animationNote: 'Rolling counter.', zoomNote: '1.00x', overlayType: 'rolling-counter', overlayText: '$150,000', overlaySubtext: state.brand.name.toUpperCase(), overlayAnimation: 'fade-block', behindSubject: false, zoomScale: 1.0, transition: 'none', brollMediaId: '', brollStyle: 'macos-window', changeRequest: '', status: 'pending' },
-      { id: 'b2_' + Date.now(), index: 2, startSec: Number(s.toFixed(1)), endSec: Number((s * 2).toFixed(1)), label: 'Beat 2 · Emphasis Punch-In', visualNote: 'Notes checklist.', animationNote: 'Whip-pan + checkmarks.', zoomNote: '1.15x', overlayType: 'notes-checklist', overlayText: 'Step 1|Step 2|Step 3', overlaySubtext: 'Checklist', overlayAnimation: 'pop-spring', behindSubject: false, zoomScale: 1.15, transition: 'whip-pan', brollMediaId: '', brollStyle: 'macos-window', changeRequest: '', status: 'pending' },
-      { id: 'b3_' + Date.now(), index: 3, startSec: Number((s * 2).toFixed(1)), endSec: Number((s * 3).toFixed(1)), label: 'Beat 3 · Depth Cutout', visualNote: 'Bold text behind speaker.', animationNote: 'Light-leak flash.', zoomNote: '1.08x', overlayType: 'text-behind', overlayText: 'NEXT LEVEL', overlaySubtext: 'DEPTH LAYER', overlayAnimation: 'slide-up', behindSubject: true, zoomScale: 1.08, transition: 'light-leak', brollMediaId: '', brollStyle: 'macos-window', changeRequest: '', status: 'pending' },
+      { id: 'b1_' + Date.now(), index: 1, startSec: 0, endSec: Number(s.toFixed(1)), label: 'Beat 1 · Cover Hook', visualNote: 'Cover hook title.', animationNote: 'Editorial fade.', zoomNote: '1.00x', overlayType: 'hook-stat', overlayText: 'WATCH THIS', overlaySubtext: state.brand.name.toUpperCase(), overlayAnimation: 'fade-block', behindSubject: false, zoomScale: 1.0, transition: 'none', brollMediaId: '', brollStyle: 'macos-window', changeRequest: '', status: 'pending' },
+      { id: 'b2_' + Date.now(), index: 2, startSec: Number(s.toFixed(1)), endSec: Number((s * 2).toFixed(1)), label: 'Beat 2 · Emphasis Punch-In', visualNote: 'Key highlight.', animationNote: 'Whip-pan + punch-in.', zoomNote: '1.15x', overlayType: 'callout-card', overlayText: 'Key Point', overlaySubtext: 'Run Whisper to auto-fill from speech', overlayAnimation: 'pop-spring', behindSubject: false, zoomScale: 1.15, transition: 'whip-pan', brollMediaId: '', brollStyle: 'macos-window', changeRequest: '', status: 'pending' },
+      { id: 'b3_' + Date.now(), index: 3, startSec: Number((s * 2).toFixed(1)), endSec: Number((s * 3).toFixed(1)), label: 'Beat 3 · Depth Cutout', visualNote: 'Bold text behind speaker.', animationNote: 'Light-leak flash.', zoomNote: '1.08x', overlayType: 'text-behind', overlayText: 'KEY MOMENT', overlaySubtext: 'DEPTH LAYER', overlayAnimation: 'slide-up', behindSubject: true, zoomScale: 1.08, transition: 'light-leak', brollMediaId: '', brollStyle: 'macos-window', changeRequest: '', status: 'pending' },
       { id: 'b4_' + Date.now(), index: 4, startSec: Number((s * 3).toFixed(1)), endSec: Number(d.toFixed(1)), label: 'Beat 4 · Outro CTA', visualNote: 'Highlighter CTA.', animationNote: 'Dissolve.', zoomNote: '1.00x', overlayType: 'highlighter-note', overlayText: 'SAVE THIS', overlaySubtext: 'Edited free', overlayAnimation: 'slide-up', behindSubject: false, zoomScale: 1.0, transition: 'dissolve', brollMediaId: '', brollStyle: 'clean-card', changeRequest: '', status: 'pending' },
     ];
     syncFromBeats();
     state.drafts = [{ id: 'd1_' + Date.now(), version: 1, beats: structuredClone(state.beats) }];
-    state.activeDraftId = state.drafts[0].id; state.timeSec = 0; state.tab = 'storyboard';
+    state.activeDraftId = state.drafts[0].id; state.timeSec = 0; state.tab = 'timeline';
+    if (!item.audioAnalyzed && !item.isSyntheticSample) {
+      analyzeAudioForItem(item).then(() => renderMain());
+    }
+    flashToast(`Loaded "${item.name}" — tap Auto-Cut Silences or Auto-Transcribe Speech!`);
+    renderAll();
+  }
+
+  function appendRawClip(item) {
+    pushUndo('Append ' + item.name);
+    const start = state.clips.length ? totalDuration() : 0;
+    state.clips.push({
+      id: 'clip_' + Date.now(), mediaId: item.id, mediaName: item.name,
+      trimStartSec: 0, trimEndSec: item.durationSec, timelineStartSec: Number(start.toFixed(2)), label: item.name,
+    });
+    if (!item.audioAnalyzed && !item.isSyntheticSample) {
+      analyzeAudioForItem(item).then(() => renderMain());
+    }
+    flashToast(`Appended "${item.name}" to timeline (${state.clips.length} clips total)`);
     renderAll();
   }
 
@@ -1908,6 +2369,8 @@
   const srcVideo = document.getElementById('source-video'), scrubber = document.getElementById('scrubber');
   let rafId = null, lastMs = 0;
 
+  srcVideo.addEventListener('seeked', () => { if (!state.playing) drawStageNow(); });
+
   function drawStageNow() {
     const { w, h } = getRes(state.aspectRatio, false);
     if (stageCanvas.width !== w || stageCanvas.height !== h) { stageCanvas.width = w; stageCanvas.height = h; }
@@ -1926,20 +2389,40 @@
     const clip = state.clips.find(c => state.timeSec >= c.timelineStartSec && state.timeSec <= c.timelineStartSec + (c.trimEndSec - c.trimStartSec)) || state.clips[0];
     const med = clip ? state.media.find(m => m.id === clip.mediaId) : null;
     const useSample = !med || Boolean(med.isSyntheticSample) || !med.objectUrl;
-    if (!useSample && med?.objectUrl && srcVideo.src !== med.objectUrl) srcVideo.src = med.objectUrl;
-    srcVideo.muted = state.muted;
+    if (!useSample && med?.objectUrl) {
+      if (srcVideo.src !== med.objectUrl) srcVideo.src = med.objectUrl;
+      srcVideo.muted = state.muted;
+      const vt = clip.trimStartSec + Math.max(0, state.timeSec - clip.timelineStartSec);
+      if (!state.playing && Math.abs(srcVideo.currentTime - vt) > 0.08) {
+        srcVideo.currentTime = vt;
+      }
+    }
     renderFrame(stageCtx, w, h, state.timeSec, srcVideo, useSample);
 
     const refs = state.media.filter(m => m.folder === 'reference');
     const compRef = refs.find(r => r.id === state.compareRefId);
     const pane = document.getElementById('compare-pane'), btnC = document.getElementById('btn-compare');
+    const cImg = document.getElementById('compare-img'), cVid = document.getElementById('compare-video');
     btnC.disabled = !refs.length; btnC.classList.toggle('active', Boolean(compRef)); btnC.textContent = compRef ? 'Hide Ref' : 'Compare Ref';
     stageCanvas.classList.toggle('split', Boolean(compRef));
     if (compRef) {
       pane.style.display = 'flex';
-      document.getElementById('compare-img').src = compRef.objectUrl || compRef.thumbnailUrl;
+      const isVidRef = compRef.mimeType.startsWith('video/') && compRef.objectUrl;
+      if (isVidRef) {
+        cImg.style.display = 'none';
+        cVid.style.display = 'block';
+        if (cVid.src !== compRef.objectUrl) cVid.src = compRef.objectUrl;
+      } else {
+        cVid.pause();
+        cVid.style.display = 'none';
+        cImg.style.display = 'block';
+        cImg.src = compRef.objectUrl || compRef.thumbnailUrl;
+      }
       document.getElementById('compare-select').innerHTML = refs.map(r => `<option value="${esc(r.id)}" ${r.id===compRef.id?'selected':''}>${esc(r.name)}</option>`).join('');
-    } else pane.style.display = 'none';
+    } else {
+      cVid.pause();
+      pane.style.display = 'none';
+    }
   }
 
   function startPlaybackLoop() {
@@ -1954,6 +2437,23 @@
       const dur = totalDuration();
       state.timeSec += dt;
       if (state.timeSec >= dur) { state.timeSec = 0; AudioEngine.resetSfx(); if (voEl && state.audio.voUrl) { voEl.currentTime = 0; voEl.play().catch(() => {}); } }
+
+      // Real <video> playback & seamless jump-cut skipping across trimmed segments
+      const clip = state.clips.find(c => state.timeSec >= c.timelineStartSec && state.timeSec <= c.timelineStartSec + (c.trimEndSec - c.trimStartSec)) || state.clips[0];
+      const med = clip ? state.media.find(m => m.id === clip.mediaId) : null;
+      if (med && !med.isSyntheticSample && med.objectUrl) {
+        if (srcVideo.src !== med.objectUrl) srcVideo.src = med.objectUrl;
+        AudioEngine.connectElement(srcVideo, 'voice');
+        srcVideo.muted = state.muted;
+        const targetVt = clip.trimStartSec + Math.max(0, state.timeSec - clip.timelineStartSec);
+        if (Math.abs(srcVideo.currentTime - targetVt) > 0.24) {
+          srcVideo.currentTime = targetVt;
+        }
+        if (srcVideo.paused) srcVideo.play().catch(() => {});
+      } else if (!srcVideo.paused) {
+        srcVideo.pause();
+      }
+
       AudioEngine.updateAutoDuck(state.timeSec, dur);
       AudioEngine.syncSfx(state.timeSec);
       drawStageNow();
@@ -2208,8 +2708,9 @@
                 <div class="mthumb">${m.thumbnailUrl ? `<img src="${m.thumbnailUrl}" alt="${esc(m.name)}" />` : '🎬'}<span class="mbadge">${m.mimeType.startsWith('video/')?m.durationSec.toFixed(1)+'s':'IMG'}</span></div>
                 <div style="padding:9px;display:flex;flex-direction:column;gap:6px">
                   <div style="font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(m.name)}</div>
-                  <div style="display:flex;gap:5px">
-                    ${state.folder==='raw' ? `<button type="button" class="btn btn-primary btn-sm" style="flex:1" data-load-raw="${esc(m.id)}">Load Timeline</button>` : `<button type="button" class="btn btn-sm" style="flex:1" data-cmp="${esc(m.id)}">Compare</button>`}
+                  ${m.folder==='raw' && m.silentRanges?.length ? `<span class="pill pill-warn" style="align-self:flex-start">${m.silentRanges.length} pause(s) ready to cut</span>` : ''}
+                  <div style="display:flex;gap:5px;flex-wrap:wrap">
+                    ${state.folder==='raw' ? `<button type="button" class="btn btn-primary btn-sm" style="flex:1" data-load-raw="${esc(m.id)}">Load</button><button type="button" class="btn btn-sm" data-append-raw="${esc(m.id)}" title="Stitch after current timeline clips">+ Append</button>` : `<button type="button" class="btn btn-sm" style="flex:1" data-cmp="${esc(m.id)}">Compare</button>`}
                     <button type="button" class="btn btn-danger btn-sm" data-del="${esc(m.id)}">✕</button>
                   </div>
                 </div>
@@ -2220,6 +2721,7 @@
       const u = document.getElementById('btn-folder-up');
       if (u) { u.onclick = () => document.getElementById('in-folder-up').click(); document.getElementById('in-folder-up').onchange = e => ingestFiles(e.target.files, state.folder); }
       root.querySelectorAll('[data-load-raw]').forEach(b => b.onclick = () => { const it = state.media.find(m => m.id === b.dataset.loadRaw); if (it) loadRawClip(it); });
+      root.querySelectorAll('[data-append-raw]').forEach(b => b.onclick = () => { const it = state.media.find(m => m.id === b.dataset.appendRaw); if (it) appendRawClip(it); });
       root.querySelectorAll('[data-cmp]').forEach(b => b.onclick = () => { state.compareRefId = b.dataset.cmp; drawStageNow(); });
       root.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { state.media = state.media.filter(m => m.id !== b.dataset.del); renderAll(); });
       root.querySelectorAll('[data-dl]').forEach(b => b.onclick = () => { const ex = state.exports.find(x => x.id === b.dataset.dl); if (ex) promptExportDownload(ex); });
@@ -2305,16 +2807,56 @@
       return;
     }
 
-    // TAB 5: TIMELINE & COPILOT
+    // TAB 5: TIMELINE, AUTO-TRANSCRIBE SPEECH, AUTO-CUT SILENCES & COPILOT
     if (state.tab === 'timeline') {
       const dur = totalDuration(), phPct = Math.min(100, (state.timeSec / Math.max(1, dur)) * 100);
       const wf = (state.clips[0] && state.media.find(m => m.id === state.clips[0].mediaId)?.waveform) || [];
       const quick = ['Remove silences', 'Add 35mm film grain + light leak', 'Rolling counter "$250,000" on beat 1', '50/50 split screen on beat 3', 'Hormozi emoji captions', 'Play upbeat house at 124 BPM'];
       root.innerHTML = `
+        ${state.toast ? `<div class="toast" style="margin-left:0;align-self:flex-start">✦ ${esc(state.toast)}</div>` : ''}
+        <!-- AI Auto-Listen (Whisper) & Auto-Cut Silences Card -->
         <section class="card">
           <div class="card-head">
-            <div><h2 class="card-title">Multi-Track Timeline</h2><p class="sub">Tap any lane to scrub. Synced with Storyboard, FX &amp; Audio.</p></div>
-            <button type="button" class="btn btn-sm" id="btn-trim-sil">✂ Auto-Cut Silences</button>
+            <div>
+              <h2 class="card-title">🎙 Auto-Detect What They Say &amp; Auto-Cut</h2>
+              <p class="sub">100% local on your device ($0). Auto-Cut Silences needs 0 MB; Whisper Speech AI caches ~40 MB once (asks before downloading).</p>
+            </div>
+            <span class="pill pill-ok">100% On-Device · $0</span>
+          </div>
+
+          <div class="grid" style="background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:11px;margin-bottom:11px">
+            <label class="field"><span class="lbl">Speech Language (Whisper)</span>
+              <select class="select" id="sel-sp-lang">
+                <option value="auto" ${state.speech.language==='auto'?'selected':''}>Auto-Detect (99 Languages)</option>
+                <option value="english" ${state.speech.language==='english'?'selected':''}>English</option>
+                <option value="chinese" ${state.speech.language==='chinese'?'selected':''}>Chinese / Mandarin</option>
+                <option value="malay" ${state.speech.language==='malay'?'selected':''}>Malay (Bahasa Melayu)</option>
+              </select>
+            </label>
+            <label class="field"><span class="lbl">Silence Sensitivity (${Math.round(state.silenceCfg.threshold*100)}%)</span>
+              <input type="range" id="rng-sil-th" min="0.02" max="0.16" step="0.01" value="${state.silenceCfg.threshold}" />
+            </label>
+            <label class="field"><span class="lbl">Min Pause to Cut (${state.silenceCfg.minPauseSec.toFixed(2)}s)</span>
+              <input type="range" id="rng-sil-dur" min="0.25" max="1.2" step="0.05" value="${state.silenceCfg.minPauseSec}" />
+            </label>
+          </div>
+
+          ${state.speech.transcribing || state.speech.status ? `
+            <div style="margin-bottom:10px">
+              <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:5px"><span id="sp-status">${esc(state.speech.status)}</span><strong style="font-family:var(--mono)">${state.speech.progressPct}%</strong></div>
+              <div class="prog-track"><div class="prog-fill" id="sp-fill" style="width:${Math.max(8, state.speech.progressPct)}%"></div></div>
+            </div>` : ''}
+
+          <div style="display:flex;gap:7px;flex-wrap:wrap">
+            <button type="button" class="btn btn-primary btn-sm" id="btn-whisper" ${state.speech.transcribing?'disabled':''}>🎙 Auto-Transcribe Speech (Free Whisper)</button>
+            <button type="button" class="btn btn-sm" id="btn-trim-sil">✂ Scan &amp; Auto-Cut Silences (0 MB)</button>
+            <button type="button" class="btn btn-ok btn-sm" id="btn-sb-speech" ${state.captions.length?'':'disabled'}>✦ Auto-Build Storyboard From Speech</button>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-head">
+            <div><h2 class="card-title">Multi-Track Timeline (${state.clips.length} Clip${state.clips.length===1?'':'s'})</h2><p class="sub">Tap any lane to scrub. Jump-cuts skip dead air automatically during playback &amp; export.</p></div>
           </div>
           <div class="tracks">
             <div class="trow"><div class="tlbl">Video+Audio</div><div class="tlane" data-lane="1">${state.clips.map(c=>`<div class="tblock vid" style="left:${(c.timelineStartSec/dur)*100}%;width:${((c.trimEndSec-c.trimStartSec)/dur)*100}%"><div class="wf">${wf.slice(0,44).map(v=>`<span style="height:${Math.max(14,Math.round(v*90))}%"></span>`).join('')}</div><span style="position:relative;z-index:2">${esc(c.label)}</span></div>`).join('')}<div class="playhead" style="left:${phPct}%"></div></div></div>
@@ -2324,10 +2866,11 @@
             <div class="trow"><div class="tlbl">SFX (${state.sfx.length})</div><div class="tlane" data-lane="1" style="height:44px">${state.sfx.map((s,i)=>`<div class="tblock sx" style="left:${(s.timeSec/dur)*100}%;top:${i%2?22:3}px;bottom:auto;height:18px;font-size:9.5px;padding:0 5px;max-width:68px" title="${esc(s.kind)} @ ${s.timeSec.toFixed(1)}s">${esc(s.kind)}</div>`).join('')}<div class="playhead" style="left:${phPct}%"></div></div></div>
           </div>
         </section>
+
         <section class="card">
           <div class="folder-bar" style="margin-bottom:10px">
+            <button type="button" class="fpill ${state.subTool==='captions'?'active':''}" data-sub="captions">CC Transcript &amp; Text-Cut (${state.captions.length})</button>
             <button type="button" class="fpill ${state.subTool==='copilot'?'active':''}" data-sub="copilot">🤖 Local AI Copilot</button>
-            <button type="button" class="fpill ${state.subTool==='captions'?'active':''}" data-sub="captions">CC Edit Captions (${state.captions.length})</button>
           </div>
           ${state.subTool === 'copilot' ? `
             <div class="qchips">${quick.map(q=>`<button type="button" class="qchip" data-qp="${esc(q)}">${esc(q)}</button>`).join('')}</div>
@@ -2335,12 +2878,26 @@
             <form id="copilot-form" style="display:flex;gap:7px"><input id="copilot-in" class="input" placeholder='Try "add VHS look", "rolling counter $250k", "50/50 split screen"...' /><button type="submit" class="btn btn-primary btn-sm">Run Edit</button></form>
           ` : `
             <div style="display:flex;flex-direction:column;gap:8px">
-              <button type="button" class="btn btn-primary btn-sm" style="align-self:flex-start" id="btn-add-cap">+ Add Caption at Playhead</button>
-              ${state.captions.map(c=>`<div style="display:grid;grid-template-columns:74px minmax(0,1fr) auto;gap:7px;align-items:center"><span class="tc">${c.startSec.toFixed(1)}–${c.endSec.toFixed(1)}s</span><input class="input" data-cap-id="${esc(c.id)}" value="${esc(c.text)}" /><button type="button" class="btn btn-danger btn-sm" data-del-cap="${esc(c.id)}">✕</button></div>`).join('')}
+              <div style="display:flex;gap:7px;flex-wrap:wrap;align-items:center">
+                <button type="button" class="btn btn-primary btn-sm" id="btn-add-cap">+ Add Caption Line</button>
+                <span class="sub">Tap <strong>✂ Cut</strong> on any line to delete that bad take right out of the video!</span>
+              </div>
+              ${state.captions.length === 0 ? `<div class="dropzone" style="margin:6px 0 0"><strong>No transcript yet for this clip</strong><p class="sub">Tap <strong>🎙 Auto-Transcribe Speech (Free Whisper)</strong> above to detect what they say automatically.</p></div>` : state.captions.map(c=>`
+                <div style="display:grid;grid-template-columns:72px minmax(0,1fr) auto auto;gap:6px;align-items:center;background:var(--bg);padding:6px 8px;border-radius:9px;border:1px solid var(--border)">
+                  <button type="button" class="btn btn-sm" style="font-family:var(--mono);font-size:10.5px;padding:4px 5px" data-cap-seek="${c.startSec+0.05}">${c.startSec.toFixed(1)}–${c.endSec.toFixed(1)}s</button>
+                  <input class="input" data-cap-id="${esc(c.id)}" value="${esc(c.text)}" />
+                  <button type="button" class="btn btn-danger btn-sm" data-cut-cap="${esc(c.id)}" title="Jump-cut this spoken segment out of the video">✂ Cut</button>
+                  <button type="button" class="btn btn-sm" data-del-cap="${esc(c.id)}" title="Remove caption text only">✕</button>
+                </div>`).join('')}
             </div>`}
         </section>`;
-      root.querySelectorAll('[data-lane]').forEach(el => el.onclick = e => { const r = el.getBoundingClientRect(); state.playing = false; AudioEngine.stopMusic(); state.timeSec = Number((Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * dur).toFixed(2)); renderMain(); drawStageNow(); });
-      document.getElementById('btn-trim-sil').onclick = () => { const r = trimSilences(); flashToast(r.cuts ? `Trimmed ${r.cuts} silence(s) (−${r.rem}s)` : 'No silences left'); renderAll(); };
+      document.getElementById('sel-sp-lang').onchange = e => { state.speech.language = e.target.value; };
+      document.getElementById('rng-sil-th').oninput = e => { state.silenceCfg.threshold = parseFloat(e.target.value); e.target.previousElementSibling.textContent = `Silence Sensitivity (${Math.round(state.silenceCfg.threshold*100)}%)`; };
+      document.getElementById('rng-sil-dur').oninput = e => { state.silenceCfg.minPauseSec = parseFloat(e.target.value); e.target.previousElementSibling.textContent = `Min Pause to Cut (${state.silenceCfg.minPauseSec.toFixed(2)}s)`; };
+      document.getElementById('btn-whisper').onclick = requestWhisperTranscription;
+      document.getElementById('btn-trim-sil').onclick = () => { void scanAndAutoCutSilences(); };
+      document.getElementById('btn-sb-speech').onclick = buildStoryboardFromTranscript;
+      root.querySelectorAll('[data-lane]').forEach(el => el.onclick = e => { const r = el.getBoundingClientRect(); state.playing = false; AudioEngine.stopMusic(); srcVideo.pause(); state.timeSec = Number((Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * dur).toFixed(2)); renderMain(); drawStageNow(); });
       root.querySelectorAll('[data-sub]').forEach(b => b.onclick = () => { state.subTool = b.dataset.sub; renderMain(); });
       root.querySelectorAll('[data-qp]').forEach(b => b.onclick = () => runCopilot(b.dataset.qp));
       const cf = document.getElementById('copilot-form');
@@ -2348,7 +2905,9 @@
       root.querySelectorAll('[data-chat-undo]').forEach(b => b.onclick = () => { const s = state.chat[parseInt(b.dataset.chatUndo,10)]?.undoSnap; if (s) { Object.assign(state, { clips:s.clips, beats:s.beats, captions:s.captions, brand:s.brand, fx:s.fx, audio:s.audio, aspectRatio:s.aspectRatio }); syncFromBeats(); renderAll(); } });
       const ac = document.getElementById('btn-add-cap');
       if (ac) ac.onclick = () => { const s = state.timeSec, e = Math.min(dur, s + 2.4), t = 'New animated caption'; state.captions.push({ id: 'c_'+Date.now(), startSec: s, endSec: e, text: t, words: buildWords(t, s, e) }); renderAll(); };
+      root.querySelectorAll('[data-cap-seek]').forEach(b => b.onclick = () => { state.playing = false; AudioEngine.stopMusic(); srcVideo.pause(); state.timeSec = parseFloat(b.dataset.capSeek); drawStageNow(); });
       root.querySelectorAll('[data-cap-id]').forEach(i => i.oninput = () => { const c = state.captions.find(x => x.id === i.dataset.capId); if (c) { c.text = i.value; c.words = buildWords(i.value, c.startSec, c.endSec); drawStageNow(); } });
+      root.querySelectorAll('[data-cut-cap]').forEach(b => b.onclick = () => { const c = state.captions.find(x => x.id === b.dataset.cutCap); if (c) cutTimeRangeFromTimeline(c.startSec, c.endSec, `Cut "${c.text.slice(0,22)}"`); });
       root.querySelectorAll('[data-del-cap]').forEach(b => b.onclick = () => { state.captions = state.captions.filter(c => c.id !== b.dataset.delCap); renderAll(); });
       return;
     }
@@ -2390,11 +2949,11 @@
   document.getElementById('btn-play').onclick = () => {
     state.playing = !state.playing;
     if (state.playing) startPlaybackLoop();
-    else { AudioEngine.stopMusic(); const vo = document.getElementById('voiceover-el'); if (vo) vo.pause(); }
+    else { AudioEngine.stopMusic(); srcVideo.pause(); const vo = document.getElementById('voiceover-el'); if (vo) vo.pause(); }
     drawStageNow();
   };
   document.getElementById('btn-rewind').onclick = () => { state.timeSec = 0; AudioEngine.resetSfx(); renderMain(); drawStageNow(); };
-  scrubber.oninput = () => { state.playing = false; AudioEngine.stopMusic(); state.timeSec = parseFloat(scrubber.value); AudioEngine.resetSfx(); drawStageNow(); };
+  scrubber.oninput = () => { state.playing = false; AudioEngine.stopMusic(); srcVideo.pause(); state.timeSec = parseFloat(scrubber.value); AudioEngine.resetSfx(); drawStageNow(); };
   document.getElementById('btn-cutout').onclick = () => { state.cutoutOn = !state.cutoutOn; drawStageNow(); };
   document.getElementById('btn-mute').onclick = () => { state.muted = !state.muted; AudioEngine.applyMixer(); if (state.muted) AudioEngine.stopMusic(); else if (state.playing) AudioEngine.startMusic(); drawStageNow(); };
   document.getElementById('btn-compare').onclick = () => { const refs = state.media.filter(m => m.folder === 'reference'); state.compareRefId = state.compareRefId ? null : (refs[0]?.id || null); drawStageNow(); };
